@@ -5,20 +5,61 @@ import { useSession } from '@/features/auth/sessionStore';
 
 /**
  * Thin fetch wrapper for the Laravel admin API.
- * Assumes Sanctum bearer tokens and Laravel's JSON error shape.
+ *
+ * The API treats this dashboard as a stateful Sanctum SPA: it authenticates
+ * with the session cookie and requires CSRF protection on every state-changing
+ * request. So we always send cookies, prime the XSRF-TOKEN cookie from
+ * /sanctum/csrf-cookie, and echo it back in the X-XSRF-TOKEN header.
  */
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+const apiOrigin = new URL(env.apiBaseUrl, window.location.origin).origin;
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+function readXsrfCookie(): string | undefined {
+  const match = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]*)/);
+  return match ? decodeURIComponent(match[1]) : undefined;
+}
+
+let csrfPrime: Promise<void> | null = null;
+function primeCsrfCookie(force = false): Promise<void> {
+  if (force) csrfPrime = null;
+  csrfPrime ??= fetch(`${apiOrigin}/sanctum/csrf-cookie`, {
+    credentials: 'include',
+    headers: { Accept: 'application/json' },
+  }).then(
+    () => undefined,
+    (e) => {
+      csrfPrime = null;
+      throw e;
+    },
+  );
+  return csrfPrime;
+}
+
+async function request<T>(method: string, path: string, body?: unknown, retried = false): Promise<T> {
+  const unsafe = !SAFE_METHODS.has(method);
+  if (unsafe && !readXsrfCookie()) await primeCsrfCookie();
+
   const token = useSession.getState().session?.token;
+  const xsrf = unsafe ? readXsrfCookie() : undefined;
   const res = await fetch(`${env.apiBaseUrl}${path}`, {
     method,
+    credentials: 'include',
     headers: {
       Accept: 'application/json',
       'Content-Type': 'application/json',
+      'X-Requested-With': 'XMLHttpRequest',
       'Accept-Language': document.documentElement.lang || 'ar',
+      ...(xsrf ? { 'X-XSRF-TOKEN': xsrf } : {}),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
+
+  // Expired/rotated CSRF token (e.g. after login regenerates the session): refresh once and retry.
+  if (res.status === 419 && unsafe && !retried) {
+    await primeCsrfCookie(true);
+    return request<T>(method, path, body, true);
+  }
 
   if (res.status === 204) return undefined as T;
   const json: unknown = await res.json().catch(() => null);
