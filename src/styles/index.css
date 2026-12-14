@@ -1,0 +1,178 @@
+@import "tailwindcss";
+@import "@fontsource/ibm-plex-sans-arabic/400.css";
+@import "@fontsource/ibm-plex-sans-arabic/500.css";
+@import "@fontsource/ibm-plex-sans-arabic/600.css";
+@import "@fontsource/ibm-plex-sans-arabic/700.css";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Inside design tokens — from the brand mark: charcoal brackets, one orange corner.
+ * Charcoal carries structure and primary actions; orange is the signature, used sparingly
+ * (active state, selection, focus, the goal we are chasing). Status colours stay separate
+ * so orange never reads as "approved": green = done/positive, amber = waiting, red = risk.
+ *
+ * The ink scale is semantic: low steps are surfaces, high steps are text. Dark mode
+ * inverts the scale, so every component themes itself without `dark:` overrides.
+ * `night-*` never inverts — use it for surfaces that are always dark (login brand panel).
+ */
+@theme {
+  --font-sans: "IBM Plex Sans Arabic", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  --color-ink-950: #1d1d1f;
+  --color-ink-900: #2b2b2d;
+  --color-ink-800: #3a3a3c;
+  --color-ink-700: #505054;
+  --color-ink-500: #737379;
+  --color-ink-400: #9a9aa0;
+  --color-ink-300: #c8c8cc;
+  --color-ink-200: #e5e5e7;
+  --color-ink-100: #f1f1f2;
+
+  --color-paper: #f8f8f7;
+  --color-surface: #ffffff;
+  --color-raised: #ffffff;
+  --color-line: #ebebe9;
+  --color-line-strong: #dcdcd9;
+
+  /* Brand orange (logo: #F7941D). 700 is the accessible text step on light surfaces. */
+  --color-brand-700: #a95503;
+  --color-brand-600: #e07d0b;
+  --color-brand-500: #f7941d;
+  --color-brand-400: #fbad52;
+  --color-brand-100: #fee8cc;
+  --color-brand-50: #fff5e9;
+
+  --color-green-700: #18794e;
+  --color-green-600: #1f9461;
+  --color-green-100: #d6f1e2;
+  --color-green-50: #edf8f2;
+
+  --color-amber-700: #7a5b00;
+  --color-amber-500: #dcae1f;
+  --color-amber-100: #faf0c8;
+  --color-red-700: #b42318;
+  --color-red-500: #e0483b;
+  --color-red-100: #fde3df;
+  --color-sky-700: #205d94;
+  --color-sky-500: #3b82c4;
+  --color-sky-100: #deebf8;
+
+  --color-night-950: #0f0f10;
+  --color-night-900: #18181a;
+  --color-night-800: #242427;
+
+  --color-backdrop: rgb(20 20 22 / 0.45);
+
+  --radius-card: 14px;
+  --shadow-xs: 0 1px 2px rgb(20 20 22 / 0.05);
+  --shadow-card: 0 1px 2px rgb(20 20 22 / 0.04), 0 0 0 1px rgb(20 20 22 / 0.015);
+  --shadow-pop: 0 12px 32px -8px rgb(20 20 22 / 0.2), 0 4px 8px -4px rgb(20 20 22 / 0.08);
+
+  --animate-fade-in: fade-in 0.28s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  --animate-pop-in: pop-in 0.18s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  --animate-shimmer: shimmer 1.6s ease-in-out infinite;
+
+  @keyframes fade-in {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes pop-in {
+    from { opacity: 0; transform: translateY(4px) scale(0.98); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes shimmer {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.45; }
+  }
+}
+
+:root.dark {
+  color-scheme: dark;
+
+  --color-ink-950: #f5f5f6;
+  --color-ink-900: #e7e7e9;
+  --color-ink-800: #d0d0d4;
+  --color-ink-700: #b1b1b7;
+  --color-ink-500: #86868d;
+  --color-ink-400: #66666c;
+  --color-ink-300: #47474c;
+  --color-ink-200: #2f2f33;
+  --color-ink-100: #212124;
+
+  --color-paper: #0e0e10;
+  --color-surface: #161618;
+  --color-raised: #1c1c1f;
+  --color-line: #27272b;
+  --color-line-strong: #333338;
+
+  --color-brand-700: #ffb560;
+  --color-brand-600: #f7941d;
+  --color-brand-500: #f7941d;
+  --color-brand-400: #ffad4d;
+  --color-brand-100: #3d2710;
+  --color-brand-50: #2a1c0d;
+
+  --color-green-700: #6ad39f;
+  --color-green-600: #2ea56f;
+  --color-green-100: #14341f;
+  --color-green-50: #0f2418;
+
+  --color-amber-700: #f0d26e;
+  --color-amber-500: #d8b03a;
+  --color-amber-100: #322a0d;
+  --color-red-700: #ff958a;
+  --color-red-500: #ef6155;
+  --color-red-100: #3b1814;
+  --color-sky-700: #8cc3f1;
+  --color-sky-500: #5aa0dd;
+  --color-sky-100: #122b42;
+
+  --color-backdrop: rgb(0 0 0 / 0.6);
+
+  --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.3);
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.25);
+  --shadow-pop: 0 16px 40px -8px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(255 255 255 / 0.04);
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background: var(--color-paper);
+    color: var(--color-ink-900);
+    color-scheme: light;
+  }
+  body {
+    font-size: 14px;
+    line-height: 1.6;
+    background: var(--color-paper);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+  ::selection { background: var(--color-brand-100); color: var(--color-ink-950); }
+  :focus-visible { outline: 2px solid var(--color-brand-500); outline-offset: 2px; border-radius: 6px; }
+  .num { font-variant-numeric: tabular-nums; }
+
+  /* Quiet scrollbars that match the surface they sit on. */
+  * { scrollbar-width: thin; scrollbar-color: var(--color-ink-200) transparent; }
+  *::-webkit-scrollbar { width: 10px; height: 10px; }
+  *::-webkit-scrollbar-thumb { background: var(--color-ink-200); border-radius: 999px; border: 3px solid transparent; background-clip: content-box; }
+  *::-webkit-scrollbar-thumb:hover { background-color: var(--color-ink-300); }
+
+  dialog[open] { animation: var(--animate-pop-in); }
+  dialog::backdrop { background: var(--color-backdrop); backdrop-filter: blur(3px); }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  }
+}
+
+/* Recharts draws with presentation attributes; CSS wins over them, so charts follow the theme. */
+@layer components {
+  .chart .recharts-cartesian-grid line { stroke: var(--color-line); }
+  .chart .recharts-cartesian-axis-tick-value { fill: var(--color-ink-400); font-size: 11px; }
+  .chart .recharts-active-dot circle { stroke: var(--color-surface); }
+  .chart .recharts-tooltip-cursor { stroke: var(--color-ink-300); stroke-dasharray: 3 3; }
+  .chart .recharts-surface:focus, .chart .recharts-wrapper:focus { outline: none; }
+}
