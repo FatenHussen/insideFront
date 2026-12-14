@@ -16,7 +16,8 @@ const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 function readXsrfCookie(): string | undefined {
   const match = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]*)/);
-  return match ? decodeURIComponent(match[1]) : undefined;
+  const value = match?.[1];
+  return value ? decodeURIComponent(value) : undefined;
 }
 
 let csrfPrime: Promise<void> | null = null;
