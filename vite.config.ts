@@ -8,18 +8,12 @@ export default defineConfig({
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   server: {
     port: 5173,
+    // Local dev only: same-origin /api, forwarded to the API. Auth is a bearer header, so no cookie handling.
     proxy: {
       '/api': {
         target: 'https://api.insidesy.com',
         changeOrigin: true,
         secure: true,
-        cookieDomainRewrite: 'localhost',
-      },
-      '/sanctum': {
-        target: 'https://api.insidesy.com',
-        changeOrigin: true,
-        secure: true,
-        cookieDomainRewrite: 'localhost',
       },
     },
   },

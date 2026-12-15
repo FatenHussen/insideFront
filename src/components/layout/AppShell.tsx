@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { ChevronLeft, ChevronsUpDown, Languages, LogOut, Menu, Moon, Sun, X } from 'lucide-react';
 import { NAV, ALL_NAV_ITEMS } from '@/app/navigation';
 import { can, canAny } from '@/domain/rbac';
-import { useCurrentUser, useSession } from '@/features/auth/sessionStore';
+import { useCurrentUser, usePermissions, useSession } from '@/features/auth/sessionStore';
 import { setLanguage } from '@/i18n';
 import { api } from '@/api';
 import { cn } from '@/lib/cn';
@@ -58,16 +58,16 @@ export function AppShell() {
 
 function Sidebar({ onClose }: { onClose?: () => void }) {
   const { t } = useTranslation();
-  const user = useCurrentUser()!;
+  const permissions = usePermissions();
 
-  // Sidebar counter for "عناصر بانتظار المراجعة" (§3.10, in-panel notification).
+  // Sidebar counter for "عناصر بانتظار المراجعة" (§3.10, in-panel notification): GET /reviews/summary.
   const reviewCounts = useQuery({
     queryKey: ['review', 'counts'],
-    queryFn: api.review.counts,
-    enabled: can(user.role, 'listings.review'),
+    queryFn: api.review.summary,
+    enabled: can(permissions, 'listings.review'),
     refetchInterval: 30_000,
   });
-  const pendingReview = reviewCounts.data ? Object.values(reviewCounts.data).reduce((a, b) => a + b, 0) : undefined;
+  const pendingReview = reviewCounts.data ? Object.values(reviewCounts.data).reduce((a, b) => a + (b ?? 0), 0) : undefined;
 
   return (
     <div className="flex min-h-0 w-full flex-col">
@@ -84,7 +84,7 @@ function Sidebar({ onClose }: { onClose?: () => void }) {
 
       <nav className="flex-1 space-y-6 overflow-y-auto px-3 pb-4 pt-5" aria-label="Main">
         {NAV.map((group) => {
-          const items = group.items.filter((it) => canAny(user.role, it.any));
+          const items = group.items.filter((it) => canAny(permissions, it.any));
           if (!items.length) return null;
           return (
             <div key={group.key}>
@@ -133,10 +133,10 @@ function Sidebar({ onClose }: { onClose?: () => void }) {
 
 function UserMenu() {
   const { t } = useTranslation();
-  const user = useCurrentUser()!;
+  const user = useCurrentUser();
   const clear = useSession((s) => s.clear);
-  const qc = useQueryClient();
   const navigate = useNavigate();
+  const [leaving, setLeaving] = useState(false);
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -149,21 +149,26 @@ function UserMenu() {
     return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
   }, [open]);
 
+  /** POST /auth/logout revokes the token server-side; the local session is cleared either way. */
   async function logout() {
+    setLeaving(true);
     await api.auth.logout().catch(() => undefined);
     clear();
-    qc.clear();
     navigate('/login', { replace: true });
   }
+
+  // Signed out mid-render (logout, or a 401 elsewhere): the route guard is about to redirect.
+  if (!user) return null;
+  const role = user.roles[0];
 
   return (
     <div ref={ref} className="relative">
       <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-haspopup="menu"
         className={cn('flex w-full items-center gap-3 rounded-lg px-2 py-2 text-start transition-colors hover:bg-white/[0.06]', open && 'bg-white/[0.06]')}>
-        <Avatar name={user.name} />
+        <Avatar name={user.full_name} />
         <div className="min-w-0 flex-1 leading-tight">
-          <div className="truncate text-[13.5px] font-medium text-white">{user.name}</div>
-          <div className="truncate text-xs text-white/50">{t(`roles.${user.role}`)}</div>
+          <div className="truncate text-[13.5px] font-medium text-white">{user.full_name}</div>
+          {role && <div className="truncate text-xs text-white/50">{t(`roles.${role}`, { defaultValue: role })}</div>}
         </div>
         <ChevronsUpDown className="size-4 shrink-0 text-white/40" aria-hidden />
       </button>
@@ -172,11 +177,11 @@ function UserMenu() {
         <div role="menu" className="absolute inset-x-0 bottom-full z-20 mb-2 animate-pop-in overflow-hidden rounded-xl border border-line bg-raised p-1 shadow-[var(--shadow-pop)]">
           <div className="px-3 py-2.5">
             <div className="text-[11px] font-medium uppercase tracking-[0.08em] text-ink-400">{t('common.account')}</div>
-            <div className="mt-0.5 truncate text-[13px] text-ink-700"><bdi>{user.email}</bdi></div>
+            <div className="mt-0.5 truncate text-[13px] text-ink-700"><bdi>{user.email ?? user.username}</bdi></div>
           </div>
           <div className="my-1 h-px bg-line" />
-          <button type="button" role="menuitem" onClick={logout}
-            className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-[13.5px] text-red-700 transition-colors hover:bg-red-100/60">
+          <button type="button" role="menuitem" onClick={logout} disabled={leaving}
+            className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-[13.5px] text-red-700 transition-colors hover:bg-red-100/60 disabled:opacity-60">
             <LogOut className="size-4 rtl:-scale-x-100" aria-hidden />{t('common.logout')}
           </button>
         </div>

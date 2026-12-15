@@ -29,7 +29,7 @@ export function MaskedPhone({ masked, subject }: { masked: string; subject: { ty
   return (
     <span className="inline-flex items-center gap-2">
       <span dir="ltr" className="num tracking-wide text-ink-500">{masked}</span>
-      <Can permission="pii.phone.reveal">
+      <Can permission="sensitive_data.reveal">
         <button
           type="button"
           onClick={() => reveal.mutate()}

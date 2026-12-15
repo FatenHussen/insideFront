@@ -10,7 +10,11 @@ export interface NavItem {
   key: string;
   path: string;
   icon: LucideIcon;
-  /** Visible if the role holds ANY of these (SRS §3.9). */
+  /**
+   * Visible if the staff member holds ANY of these (from GET /dashboard/capabilities).
+   * They mirror the view permissions of the matching API sections (DASHBOARD_API.md §7.1);
+   * an empty list means every signed-in staff member.
+   */
   any: readonly Permission[];
   phase: Phase;
   /** SRS requirement IDs this section implements. */
@@ -25,27 +29,28 @@ export const NAV: NavGroup[] = [
   {
     key: 'operations',
     items: [
-      { key: 'kpis', path: '/kpis', icon: BarChart3, any: ['kpis.view'], phase: 'D1', requirements: ['FR-ADM-10'], ready: true },
-      { key: 'review', path: '/review', icon: ClipboardCheck, any: ['listings.review', 'accounts.verify'], phase: 'D1', requirements: ['FR-ADM-01'], ready: true },
-      { key: 'requests', path: '/requests', icon: Inbox, any: ['requests.decide', 'requests.offer'], phase: 'D1', requirements: ['FR-ADM-02'], ready: true },
-      { key: 'inquiries', path: '/inquiries', icon: Handshake, any: ['inquiries.manage'], phase: 'D1', requirements: ['FR-ADM-03'], ready: false },
-      { key: 'services', path: '/services', icon: Sparkles, any: ['services.manage', 'social.manage'], phase: 'D1', requirements: ['FR-ADM-08'], ready: false },
+      // GET /dashboard/overview answers every staff member, with only the counters they may read.
+      { key: 'kpis', path: '/kpis', icon: BarChart3, any: [], phase: 'D1', requirements: ['FR-ADM-10'], ready: true },
+      { key: 'review', path: '/review', icon: ClipboardCheck, any: ['listings.review', 'listing_reports.manage', 'organizations.review'], phase: 'D1', requirements: ['FR-ADM-01'], ready: true },
+      { key: 'requests', path: '/requests', icon: Inbox, any: ['requests.view', 'requests.view_all'], phase: 'D1', requirements: ['FR-ADM-02'], ready: true },
+      { key: 'inquiries', path: '/inquiries', icon: Handshake, any: ['inquiries.view', 'inquiries.view_all', 'inquiries.assign'], phase: 'D1', requirements: ['FR-ADM-03'], ready: false },
+      { key: 'services', path: '/services', icon: Sparkles, any: ['service_requests.view', 'service_requests.view_all', 'social_publications.manage'], phase: 'D1', requirements: ['FR-ADM-08'], ready: false },
     ],
   },
   {
     key: 'business',
     items: [
-      { key: 'offices', path: '/offices', icon: Building2, any: ['offices.view', 'packages.manage', 'discounts.manage', 'promotion.manage'], phase: 'D1', requirements: ['FR-ADM-05', 'FR-ADM-06', 'FR-ADM-07'], ready: false },
-      { key: 'finance', path: '/finance', icon: Wallet, any: ['payments.view'], phase: 'D2', requirements: ['FR-ADM-13'], ready: false },
-      { key: 'investment', path: '/investment', icon: TrendingUp, any: ['investment.manage', 'projects.review'], phase: 'D3', requirements: ['FR-ADM-14'], ready: false },
-      { key: 'content', path: '/content', icon: Megaphone, any: ['broadcast.manage', 'users.manage'], phase: 'D1', requirements: ['FR-ADM-09', 'FR-ADM-15'], ready: false },
+      { key: 'offices', path: '/offices', icon: Building2, any: ['organizations.view', 'packages.view', 'subscriptions.view', 'discounts.view', 'promotions.view'], phase: 'D1', requirements: ['FR-ADM-05', 'FR-ADM-06', 'FR-ADM-07'], ready: false },
+      { key: 'finance', path: '/finance', icon: Wallet, any: ['commissions.collect', 'brokerage_reports.view'], phase: 'D2', requirements: ['FR-ADM-13'], ready: false },
+      { key: 'investment', path: '/investment', icon: TrendingUp, any: ['investments.view'], phase: 'D3', requirements: ['FR-ADM-14'], ready: false },
+      { key: 'content', path: '/content', icon: Megaphone, any: ['content.view', 'campaigns.view', 'customers.view'], phase: 'D1', requirements: ['FR-ADM-09', 'FR-ADM-15'], ready: false },
     ],
   },
   {
     key: 'system',
     items: [
-      { key: 'settings', path: '/settings', icon: Settings2, any: ['catalog.manage', 'terms.manage'], phase: 'D1', requirements: ['FR-ADM-04', 'FR-ADM-11'], ready: false },
-      { key: 'team', path: '/team', icon: Users, any: ['team.manage'], phase: 'D1', requirements: ['FR-ADM-12'], ready: false },
+      { key: 'settings', path: '/settings', icon: Settings2, any: ['catalog.view', 'brokerage_terms.view', 'exchange_rates.view', 'settings.view'], phase: 'D1', requirements: ['FR-ADM-04', 'FR-ADM-11'], ready: false },
+      { key: 'team', path: '/team', icon: Users, any: ['staff.view', 'roles.view', 'permissions.view'], phase: 'D1', requirements: ['FR-ADM-12'], ready: false },
       { key: 'audit', path: '/audit', icon: ScrollText, any: ['audit.view'], phase: 'D1', requirements: ['FR-ADM-12'], ready: true },
     ],
   },

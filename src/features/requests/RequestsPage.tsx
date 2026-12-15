@@ -7,7 +7,7 @@ import { api, type ApiError } from '@/api';
 import { can, type Permission } from '@/domain/rbac';
 import { REQUEST_MACHINE, allowedActions, type RequestAction } from '@/domain/stateMachines';
 import type { PropertyRequest } from '@/domain/types';
-import { useCurrentUser } from '@/features/auth/sessionStore';
+import { useCurrentUser, usePermissions } from '@/features/auth/sessionStore';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { TabLinks } from '@/components/ui/Tabs';
 import { ActionBar, Banner, FitPage, GUTTER, PaneFill, PaneToolbar, Prop, Section, SectionHeader } from '@/components/ui/Section';
@@ -26,17 +26,19 @@ type Scope = 'inbox' | 'mine' | 'active' | 'closed';
 
 /** Offers are sent from the matches panel, not the action bar. */
 const OFFER_ACTIONS: RequestAction[] = ['send_offer', 'new_offer'];
+/** API permission names (DASHBOARD_API.md §5); closing a request is governed by offers.send. */
 const ACTION_PERMISSION: Record<RequestAction, Permission> = {
-  accept_and_assign: 'requests.decide', reject: 'requests.decide', merge: 'requests.decide',
-  send_offer: 'requests.offer', new_offer: 'requests.offer', request_viewing: 'requests.offer',
-  material_edit: 'requests.offer', close: 'requests.offer',
+  accept_and_assign: 'requests.accept', reject: 'requests.reject', merge: 'requests.merge',
+  send_offer: 'offers.send', new_offer: 'offers.send', request_viewing: 'offers.send',
+  material_edit: 'offers.send', close: 'offers.send',
 };
 
 export function RequestsPage() {
   const { scope, id } = useParams<{ scope: Scope; id?: string }>();
   const { t } = useTranslation();
-  const user = useCurrentUser()!;
-  const scopes: Scope[] = user.role === 'admin' ? ['inbox', 'active', 'closed'] : ['inbox', 'mine', 'closed'];
+  const permissions = usePermissions();
+  // requests.view alone only sees requests assigned to its holder.
+  const scopes: Scope[] = can(permissions, 'requests.view_all') ? ['inbox', 'active', 'closed'] : ['inbox', 'mine', 'closed'];
   if (!scope || !scopes.includes(scope)) return <Navigate to="/requests/inbox" replace />;
 
   return (
@@ -108,7 +110,7 @@ function RequestList({ scope, selectedId }: { scope: Scope; selectedId?: number 
 function RequestDetail({ id, scope }: { id: number; scope: Scope }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
-  const user = useCurrentUser()!;
+  const permissions = usePermissions();
   const q = useQuery({ queryKey: ['requests', 'detail', id], queryFn: () => api.requests.get(id) });
   const [dialog, setDialog] = useState<RequestAction | null>(null);
 
@@ -126,10 +128,10 @@ function RequestDetail({ id, scope }: { id: number; scope: Scope }) {
   if (q.isError) return <PaneFill><ErrorState error={q.error} onRetry={() => q.refetch()} /></PaneFill>;
   const r = q.data;
 
-  // Buttons = (transitions legal in ST-02) ∩ (permissions held by this role).
+  // Buttons = (transitions legal in ST-02) ∩ (permissions this staff member holds).
   const actions = allowedActions(REQUEST_MACHINE, r.state)
-    .filter((a) => !OFFER_ACTIONS.includes(a) && can(user.role, ACTION_PERMISSION[a]));
-  const canOffer = allowedActions(REQUEST_MACHINE, r.state).some((a) => OFFER_ACTIONS.includes(a)) && can(user.role, 'requests.offer');
+    .filter((a) => !OFFER_ACTIONS.includes(a) && can(permissions, ACTION_PERMISSION[a]));
+  const canOffer = allowedActions(REQUEST_MACHINE, r.state).some((a) => OFFER_ACTIONS.includes(a)) && can(permissions, 'offers.send');
 
   const runDirect = (a: RequestAction) => (['reject', 'close', 'merge', 'accept_and_assign'].includes(a) ? setDialog(a) : act.mutate({ action: a }));
 
@@ -225,7 +227,7 @@ function RequestDetail({ id, scope }: { id: number; scope: Scope }) {
         open={dialog === 'reject' || dialog === 'close'}
         title={dialog ? t(`requests.actions.${dialog}`) : ''}
         confirmLabel={t('common.confirm')} danger loading={act.isPending} error={act.error as ApiError | null}
-        onClose={() => setDialog(null)} onConfirm={(reason) => act.mutate({ action: dialog!, payload: { reason } })}
+        onClose={() => setDialog(null)} onConfirm={({ reason }) => act.mutate({ action: dialog!, payload: { reason } })}
       />
       <AssignDialog open={dialog === 'accept_and_assign'} loading={act.isPending} onClose={() => setDialog(null)}
         onConfirm={(assigneeId, note) => act.mutate({ action: 'accept_and_assign', payload: { assigneeId, note } })} />
@@ -288,12 +290,12 @@ function MatchesPanel({ request, sending, onSend }: { request: PropertyRequest; 
   );
 }
 
-function AssignDialog({ open, loading, onClose, onConfirm }: { open: boolean; loading: boolean; onClose: () => void; onConfirm: (id: number, note?: string) => void }) {
+function AssignDialog({ open, loading, onClose, onConfirm }: { open: boolean; loading: boolean; onClose: () => void; onConfirm: (id: string, note?: string) => void }) {
   const { t } = useTranslation();
   const user = useCurrentUser()!;
-  const canAssignOthers = can(user.role, 'requests.assign');
+  const canAssignOthers = can(usePermissions(), 'requests.assign');
   const staff = useQuery({ queryKey: ['assignees'], queryFn: api.requests.assignees, enabled: open && canAssignOthers });
-  const [assignee, setAssignee] = useState<number>(user.id);
+  const [assignee, setAssignee] = useState<string>(user.id);
   const [note, setNote] = useState('');
 
   return (
@@ -306,15 +308,15 @@ function AssignDialog({ open, loading, onClose, onConfirm }: { open: boolean; lo
       <div className="space-y-4">
         {canAssignOthers ? (
           <Field label={t('requests.assignTo')}>
-            <select className={inputClass} value={assignee} onChange={(e) => setAssignee(Number(e.target.value))}>
-              <option value={user.id}>{user.name}</option>
+            <select className={inputClass} value={assignee} onChange={(e) => setAssignee(e.target.value)}>
+              <option value={user.id}>{user.full_name}</option>
               {staff.data?.filter((m) => m.id !== user.id).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
             </select>
           </Field>
         ) : (
           <div className="flex items-center gap-3 rounded-xl border border-line bg-ink-100/30 px-3.5 py-3">
-            <Avatar name={user.name} size="sm" />
-            <div className="leading-tight"><div className="text-[11.5px] text-ink-500">{t('requests.assignTo')}</div><div className="text-[13.5px] font-medium text-ink-950">{user.name}</div></div>
+            <Avatar name={user.full_name} size="sm" />
+            <div className="leading-tight"><div className="text-[11.5px] text-ink-500">{t('requests.assignTo')}</div><div className="text-[13.5px] font-medium text-ink-950">{user.full_name}</div></div>
           </div>
         )}
         <Field label={t('common.note')}><textarea className={`${inputClass} min-h-20 resize-y`} value={note} onChange={(e) => setNote(e.target.value)} /></Field>

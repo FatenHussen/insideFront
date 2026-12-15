@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { AlertTriangle, Inbox, Loader2, RotateCw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { errorMessage } from '@/api/errors';
 import { Button } from './Button';
 import { cn } from '@/lib/cn';
 
@@ -59,7 +60,7 @@ export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () =>
       <div className="grid size-12 place-items-center rounded-xl bg-red-100/70 text-red-700"><AlertTriangle className="size-5" aria-hidden /></div>
       <div className="space-y-1">
         <p className="text-[13.5px] font-medium text-ink-900">{t('common.error')}</p>
-        <p className="max-w-sm text-[13px] text-ink-500">{error instanceof Error ? error.message : String(error)}</p>
+        <p className="max-w-sm text-[13px] text-ink-500">{errorMessage(error)}</p>
       </div>
       {onRetry && <Button size="sm" onClick={onRetry}><RotateCw />{t('common.retry')}</Button>}
     </div>

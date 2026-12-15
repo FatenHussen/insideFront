@@ -1,101 +1,70 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import {
   AlertTriangle, ArrowLeft, ArrowUpDown, Building2, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronUp, ClipboardCheck,
-  Clock, Copy, FileText, Flag, GitCompare, Keyboard, ListChecks, Lock, MapPin, Pencil, ShieldAlert, User, X,
+  Copy, FileText, Flag, GitCompare, Keyboard, ListChecks, Lock, MapPin, Pencil, ShieldAlert, User, X,
 } from 'lucide-react';
-import { api, type ApiError } from '@/api';
-import type { Paginated, ReviewDecision, ReviewItem, ReviewQueue } from '@/domain/types';
+import { api, ApiError } from '@/api';
+import type { Paginated, ReviewDecision, ReviewQueue, ReviewTask, ReviewTaskDetail, TaskQueue } from '@/domain/types';
+import { can } from '@/domain/rbac';
+import { usePermissions } from '@/features/auth/sessionStore';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { TabLinks } from '@/components/ui/Tabs';
 import { ActionBar, Banner, CELL, FitPage, GUTTER, PaneFill, PaneToolbar, Prop, SectionHeader } from '@/components/ui/Section';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
-import { Avatar } from '@/components/ui/Avatar';
 import { Empty, ErrorState, Loading, SkeletonList } from '@/components/ui/States';
 import { ReasonDialog } from '@/components/domain/ReasonDialog';
-import { fmtDateTime, fmtNumber, fmtRelative, fmtUsd } from '@/lib/format';
+import { fmtDateTime, fmtMoney, fmtNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
-import { useCurrentUser } from '@/features/auth/sessionStore';
+import { DuplicatesTable, ReportsTable } from './OtherQueues';
+import { VerificationDetail, VerificationsTable } from './OfficeVerification';
+import {
+  Age, DecidedBanner, IconButton, Kbd, MOD, QUEUES, QUEUE_PERMISSION, Shortcut, shortId, useDecidedFlash, useShortcuts, type Decided,
+} from './shared';
 
-const QUEUES: ReviewQueue[] = ['new', 'edited', 'duplicate', 'reported', 'offices'];
-
-/** Wait-time thresholds (hours) behind the ageing colours. Placeholder until the review SLA is fixed. */
-const SLA = { warn: 4, breach: 12 };
-type Sla = 'ok' | 'warn' | 'breach';
-const slaOf = (iso: string): Sla => {
-  const h = (Date.now() - new Date(iso).getTime()) / 3_600_000;
-  return h >= SLA.breach ? 'breach' : h >= SLA.warn ? 'warn' : 'ok';
-};
-
-const MOD = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl';
-
-type Decided = { decision: ReviewDecision; reference: string; advanced: boolean };
+const isTaskQueue = (q: ReviewQueue): q is TaskQueue => q === 'new' || q === 'edited';
 
 /**
- * Single-key shortcuts. Matched on `e.code` (the physical key) so they work on the Arabic
- * layout too; ignored while typing or while a dialog is open.
+ * FR-ADM-01 review queues. New and edited listings are review tasks (GET /reviews):
+ * opening one claims it (POST /reviews/{task}/claim), leaving releases it, and the
+ * decision carries the claim token. Duplicates and reports are read-only lists here;
+ * office verification has its own detail screen.
  */
-function useShortcuts(map: Record<string, () => void>) {
-  const ref = useRef(map);
-  useEffect(() => { ref.current = map; });
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const el = e.target as HTMLElement | null;
-      if (e.defaultPrevented || e.altKey || e.shiftKey || el?.isContentEditable) return;
-      if (/^(INPUT|TEXTAREA|SELECT)$/.test(el?.tagName ?? '') || document.querySelector('dialog[open]')) return;
-      const fn = ref.current[`${e.metaKey || e.ctrlKey ? 'Mod+' : ''}${e.code}`];
-      if (fn) { e.preventDefault(); fn(); }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
-}
-
-/** The "decision recorded" confirmation, carried across the navigation in history state. */
-function useDecidedFlash() {
-  const location = useLocation();
-  const navigate = useNavigate();
-  const [flash, setFlash] = useState<Decided | null>(() => (location.state as { decided?: Decided } | null)?.decided ?? null);
-  useEffect(() => {
-    if (!flash) return;
-    // Drop it from history so a reload doesn't replay it.
-    navigate(location.pathname, { replace: true, state: null });
-    const timer = setTimeout(() => setFlash(null), 5000);
-    return () => clearTimeout(timer);
-  }, [flash]);
-  return flash;
-}
-
 export function ReviewPage() {
   const { queue, id } = useParams<{ queue: ReviewQueue; id?: string }>();
   const { t } = useTranslation();
-  const counts = useQuery({ queryKey: ['review', 'counts'], queryFn: api.review.counts });
-  if (!queue || !QUEUES.includes(queue)) return <Navigate to="/review/new" replace />;
-  if (id) return <ReviewDetail key={id} queue={queue} id={Number(id)} />;
+  const permissions = usePermissions();
+  const visible = QUEUES.filter((q) => can(permissions, QUEUE_PERMISSION[q]));
+  const counts = useQuery({ queryKey: ['review', 'counts'], queryFn: api.review.summary, enabled: can(permissions, 'listings.review') });
+
+  if (!queue || !visible.includes(queue)) return <Navigate to={`/review/${visible[0] ?? 'new'}`} replace />;
+  if (id && isTaskQueue(queue)) return <TaskDetail key={id} queue={queue} id={id} />;
+  if (id && queue === 'offices') return <VerificationDetail key={id} id={id} />;
 
   return (
     <>
       <PageHeader icon={ClipboardCheck} title={t('review.title')} subtitle={t('review.subtitle')}
-        tabs={<TabLinks items={QUEUES.map((q) => ({ to: `/review/${q}`, label: t(`review.queues.${q}`), count: counts.data?.[q] }))} />} />
-      <QueueTable key={queue} queue={queue} />
+        tabs={<TabLinks items={visible.map((q) => ({ to: `/review/${q}`, label: t(`review.queues.${q}`), count: counts.data?.[q] }))} />} />
+      {isTaskQueue(queue) ? <TaskTable key={queue} queue={queue} />
+        : queue === 'offices' ? <VerificationsTable />
+        : queue === 'reported' ? <ReportsTable />
+        : <DuplicatesTable />}
     </>
   );
 }
 
 /* ---------------------------------------------------------------- Queue */
 
-function QueueTable({ queue }: { queue: ReviewQueue }) {
+function TaskTable({ queue }: { queue: TaskQueue }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const user = useCurrentUser();
   const flash = useDecidedFlash();
-  const list = useQuery({ queryKey: ['review', queue], queryFn: () => api.review.list(queue), refetchInterval: 30_000 });
+  const list = useQuery({ queryKey: ['review', queue], queryFn: () => api.review.tasks(queue), refetchInterval: 30_000 });
   const items = list.data?.data ?? [];
-  const lockedByOther = (i: ReviewItem) => !!i.lockedBy && i.lockedBy.id !== user?.id;
-  const first = items.find((i) => !lockedByOther(i));
+  const first = items.find((i) => !i.read_only);
 
   useShortcuts({ KeyJ: () => { if (first) navigate(`/review/${queue}/${first.id}`); } });
 
@@ -110,7 +79,7 @@ function QueueTable({ queue }: { queue: ReviewQueue }) {
         ) : (
           <>
             <PaneToolbar>
-              <span className="num font-medium text-ink-700">{t('review.inQueue', { n: items.length })}</span>
+              <span className="num font-medium text-ink-700">{t('review.inQueue', { n: list.data.meta.total })}</span>
               <span className="flex items-center gap-4">
                 {first && <span className="hidden items-center gap-1.5 lg:inline-flex"><Kbd>J</Kbd>{t('review.selectHint')}</span>}
                 <span className="inline-flex items-center gap-1"><ArrowUpDown className="size-3" aria-hidden />{t('review.oldestFirst')}</span>
@@ -121,58 +90,32 @@ function QueueTable({ queue }: { queue: ReviewQueue }) {
                 <thead className="border-b border-line text-[11.5px] text-ink-500">
                   <tr>
                     <th className={cn(CELL, 'py-2.5 text-start font-medium')}>{t('review.cols.listing')}</th>
-                    <th className={cn(CELL, 'hidden py-2.5 text-start font-medium md:table-cell')}>{t('review.cols.publisher')}</th>
-                    <th className={cn(CELL, 'py-2.5 text-end font-medium')}>{t('review.cols.price')}</th>
-                    <th className={cn(CELL, 'hidden py-2.5 text-end font-medium xl:table-cell')}>{t('review.cols.area')}</th>
-                    <th className={cn(CELL, 'hidden py-2.5 text-end font-medium xl:table-cell')}>{t('review.cols.photos')}</th>
+                    <th className={cn(CELL, 'hidden py-2.5 text-start font-medium md:table-cell')}>{t('review.cols.submittedAt')}</th>
                     <th className={cn(CELL, 'hidden py-2.5 text-end font-medium sm:table-cell')}>{t('review.cols.waiting')}</th>
                     <th className={cn(CELL, 'w-10 py-2.5')}><span className="sr-only">{t('common.open')}</span></th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line border-b border-line">
                   {items.map((item) => {
-                    const l = item.listing;
-                    const other = lockedByOther(item);
                     const href = `/review/${queue}/${item.id}`;
-                    const photosOk = l.photos >= 3 && l.photos <= 20;
                     return (
                       <tr key={item.id} onClick={() => navigate(href)}
-                        className={cn('group cursor-pointer transition-colors hover:bg-ink-100/40', other && 'text-ink-500')}>
-                        <td className={cn(CELL, 'max-w-0 py-3.5 sm:max-w-none')}>
-                          <Link to={href} onClick={(e) => e.stopPropagation()} className="line-clamp-1 font-medium text-ink-950 group-hover:underline group-hover:decoration-ink-300 group-hover:underline-offset-4">
-                            {l.title}
+                        className={cn('group cursor-pointer transition-colors hover:bg-ink-100/40', item.read_only && 'text-ink-500')}>
+                        <td className={cn(CELL, 'py-3.5')}>
+                          <Link to={href} onClick={(e) => e.stopPropagation()} className="font-medium text-ink-950 group-hover:underline group-hover:decoration-ink-300 group-hover:underline-offset-4">
+                            {t('review.listingShort', { id: shortId(item.listing_id) })}
                           </Link>
                           <div className="mt-0.5 flex items-center gap-2 text-xs text-ink-500">
-                            <bdi className="num font-medium text-ink-700">{l.reference}</bdi>
-                            <span aria-hidden className="text-ink-300">•</span>
-                            <span className="inline-flex items-center gap-1.5">
-                              <span aria-hidden className={cn('size-1.5 rounded-full', l.purpose === 'sale' ? 'bg-brand-500' : 'bg-sky-500')} />
-                              {t(`common.${l.purpose}`)}
-                            </span>
-                            <Age iso={item.submittedAt} className="sm:hidden" />
+                            <span>{t(`review.queues.${item.queue}`)}</span>
+                            <Age iso={item.submitted_at} className="sm:hidden" />
                           </div>
                         </td>
-                        <td className={cn(CELL, 'hidden py-3.5 md:table-cell')}>
-                          <span className="flex items-center gap-2 text-ink-800">
-                            <Avatar name={l.publisherName} size="xs" /><bdi className="truncate">{l.publisherName}</bdi>
-                          </span>
-                        </td>
-                        <td className={cn(CELL, 'num whitespace-nowrap py-3.5 text-end font-medium text-ink-950')}>
-                          {fmtUsd(l.priceUsd)}
-                          {l.purpose === 'rent' && <div className="text-[11px] font-normal text-ink-400">{t('common.perMonth')}</div>}
-                        </td>
-                        <td className={cn(CELL, 'num hidden whitespace-nowrap py-3.5 text-end text-ink-700 xl:table-cell')}>
-                          {fmtNumber(l.areaM2)} <span className="text-ink-400">{t('review.area')}</span>
-                        </td>
-                        <td className={cn(CELL, 'num hidden py-3.5 text-end xl:table-cell', photosOk ? 'text-ink-700' : 'font-medium text-red-700')}>
-                          <span className="inline-flex items-center gap-1">{!photosOk && <AlertTriangle className="size-3.5" aria-hidden />}{l.photos}</span>
-                        </td>
-                        <td className={cn(CELL, 'hidden py-3.5 text-end text-xs sm:table-cell')}><Age iso={item.submittedAt} /></td>
+                        <td className={cn(CELL, 'num hidden py-3.5 text-ink-700 md:table-cell')}>{fmtDateTime(item.submitted_at)}</td>
+                        <td className={cn(CELL, 'hidden py-3.5 text-end text-xs sm:table-cell')}><Age iso={item.submitted_at} /></td>
                         <td className={cn(CELL, 'py-3.5 text-end')}>
-                          {other ? (
-                            <span title={`${t('review.lockedBy')} ${item.lockedBy!.name}`} className="inline-flex items-center gap-1 whitespace-nowrap text-xs text-amber-700">
-                              <Lock className="size-3.5" aria-hidden /><span className="hidden lg:inline">{item.lockedBy!.name}</span>
-                              <span className="sr-only lg:hidden">{`${t('review.lockedBy')} ${item.lockedBy!.name}`}</span>
+                          {item.read_only ? (
+                            <span title={t('review.lockedByOther')} className="inline-flex items-center gap-1 whitespace-nowrap text-xs text-amber-700">
+                              <Lock className="size-3.5" aria-hidden /><span className="hidden lg:inline">{t('review.lockedByOther')}</span>
                             </span>
                           ) : (
                             <ChevronLeft aria-hidden className="inline size-4 text-ink-300 transition-colors group-hover:text-ink-700 ltr:rotate-180" />
@@ -192,57 +135,92 @@ function QueueTable({ queue }: { queue: ReviewQueue }) {
 
 /* ---------------------------------------------------------------- Detail */
 
-function ReviewDetail({ queue, id }: { queue: ReviewQueue; id: number }) {
-  const { t } = useTranslation();
+/** Releases are deferred one tick so React StrictMode's mount/unmount/mount does not drop a fresh claim. */
+const pendingRelease = new Map<string, ReturnType<typeof setTimeout>>();
+
+function useReleaseOnLeave(id: string, held: boolean) {
+  const heldRef = useRef(held);
+  useEffect(() => { heldRef.current = held; }, [held]);
+  useEffect(() => {
+    const scheduled = pendingRelease.get(id);
+    if (scheduled) { clearTimeout(scheduled); pendingRelease.delete(id); }
+    return () => {
+      if (!heldRef.current) return;
+      pendingRelease.set(id, setTimeout(() => {
+        pendingRelease.delete(id);
+        void api.review.release(id).catch(() => undefined);
+      }, 0));
+    };
+  }, [id]);
+}
+
+function TaskDetail({ queue, id }: { queue: TaskQueue; id: string }) {
+  const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const user = useCurrentUser();
+  const permissions = usePermissions();
   const flash = useDecidedFlash();
   const [dialog, setDialog] = useState<null | 'reject' | 'request_changes'>(null);
+  const [decided, setDecided] = useState(false);
 
-  // Opening an item locks it to this reviewer (FR-ADM-01 م.ق-4); leaving releases it.
-  // Kept outside the ['review'] key so post-decision invalidation never re-locks it.
-  const lock = useQuery({
-    queryKey: ['review-lock', id], queryFn: () => api.review.lock(id),
+  const detail = useQuery({ queryKey: ['review', 'task', id], queryFn: () => api.review.task(id), refetchOnWindowFocus: false });
+  const isOpen = detail.data?.task.status === 'open';
+
+  // Opening an item claims it for this reviewer (FR-ADM-01 م.ق-4); leaving releases it.
+  // Kept outside the ['review'] key so post-decision invalidation never re-claims it.
+  const claim = useQuery({
+    queryKey: ['review-claim', id], queryFn: () => api.review.claim(id), enabled: isOpen,
     retry: false, staleTime: Infinity, gcTime: 0, refetchOnWindowFocus: false,
   });
-  useEffect(() => () => { void api.review.release(id); }, [id]);
+  useReleaseOnLeave(id, claim.isSuccess && !decided);
+
+  const reasons = useQuery({ queryKey: ['review', 'reasons'], queryFn: api.review.rejectionReasons, staleTime: 5 * 60_000 });
+  const reasonChoices = (reasons.data ?? []).filter((r) => r.is_active)
+    .map((r) => ({ value: r.code, label: i18n.language === 'en' ? r.label.en : r.label.ar }));
 
   // The queue drives position, prev/next and auto-advance.
-  const list = useQuery({ queryKey: ['review', queue], queryFn: () => api.review.list(queue) });
+  const list = useQuery({ queryKey: ['review', queue], queryFn: () => api.review.tasks(queue) });
   const items = list.data?.data ?? [];
   const index = items.findIndex((i) => i.id === id);
   const neighbour = (dir: 1 | -1) => {
     for (let i = index + dir; i >= 0 && i < items.length; i += dir) {
       const it = items[i]!;
-      if (!it.lockedBy || it.lockedBy.id === user?.id) return it;
+      if (!it.read_only) return it;
     }
     return undefined;
   };
   const prev = neighbour(-1);
   const next = neighbour(1);
-  const open = (it?: ReviewItem) => { if (it) navigate(`/review/${queue}/${it.id}`); };
+  const open = (it?: ReviewTask) => { if (it) navigate(`/review/${queue}/${it.id}`); };
   const back = () => navigate(`/review/${queue}`);
 
   const decide = useMutation({
-    mutationFn: ({ decision, reason }: { decision: ReviewDecision; reason?: string }) => api.review.decide(id, decision, reason),
+    mutationFn: ({ decision, reasonCode, note }: { decision: ReviewDecision; reasonCode?: string; note?: string }) =>
+      api.review.decide(id, { decision, claimToken: claim.data!.claim_token, reasonCode, note }),
     onSuccess: (_, { decision }) => {
+      setDecided(true);
       const upNext = next ?? prev;
-      qc.setQueryData<Paginated<ReviewItem>>(['review', queue], (old) => old && { ...old, data: old.data.filter((i) => i.id !== id) });
+      qc.setQueryData<Paginated<ReviewTask>>(['review', queue], (old) => old && { ...old, data: old.data.filter((i) => i.id !== id) });
       void qc.invalidateQueries({ queryKey: ['review'] });
       void qc.invalidateQueries({ queryKey: ['audit'] });
       setDialog(null);
-      const decided: Decided = { decision, reference: lock.data?.listing.reference ?? '', advanced: !!upNext };
-      navigate(upNext ? `/review/${queue}/${upNext.id}` : `/review/${queue}`, { state: { decided } });
+      const flashState: Decided = { labelKey: `review.decided.${decision}`, reference: detail.data?.listing.reference ?? '', advanced: !!upNext };
+      navigate(upNext ? `/review/${queue}/${upNext.id}` : `/review/${queue}`, { state: { decided: flashState } });
+    },
+    onError: (error) => {
+      // The 15-minute claim lapsed (or was taken over): claim again so the next attempt can succeed.
+      if (error instanceof ApiError && error.code === 'REVIEW_CLAIM_REQUIRED') void claim.refetch();
     },
   });
 
-  const ready = lock.isSuccess && !decide.isPending;
+  const canApprove = can(permissions, 'listings.approve');
+  const canReject = can(permissions, 'listings.reject');
+  const ready = claim.isSuccess && !decide.isPending;
   useShortcuts({
     KeyJ: () => open(next), KeyK: () => open(prev), Escape: back,
-    KeyR: () => { if (ready) setDialog('reject'); },
-    KeyC: () => { if (ready) setDialog('request_changes'); },
-    'Mod+Enter': () => { if (ready) decide.mutate({ decision: 'approve' }); },
+    KeyR: () => { if (ready && canReject) setDialog('reject'); },
+    KeyC: () => { if (ready && canReject) setDialog('request_changes'); },
+    'Mod+Enter': () => { if (ready && canApprove) decide.mutate({ decision: 'approve' }); },
   });
 
   return (
@@ -264,77 +242,127 @@ function ReviewDetail({ queue, id }: { queue: ReviewQueue; id: number }) {
 
       <div className="flex min-h-0 flex-1 flex-col lg:overflow-y-auto">
         <DecidedBanner flash={flash} />
-        {lock.isPending ? <PaneFill className="min-h-[420px]"><Loading /></PaneFill> : lock.isError ? (
-          <PaneFill className="min-h-[420px]">
-            <div role="alert" className="flex flex-col items-center gap-3 px-6 text-center">
-              <div className="grid size-12 place-items-center rounded-xl bg-amber-100/70 text-amber-700"><Lock className="size-5" aria-hidden /></div>
-              <p className="max-w-sm text-[13.5px] font-medium text-ink-900">{(lock.error as ApiError).message}</p>
-              <div className="flex gap-2">
-                <Button size="sm" onClick={back}><ArrowLeft className="rtl:-scale-x-100" />{t('common.back')}</Button>
-                {next && <Button size="sm" variant="dark" onClick={() => open(next)}>{t('review.next')}<ChevronDown /></Button>}
-              </div>
-            </div>
-          </PaneFill>
-        ) : <ListingReview item={lock.data} />}
+        {detail.isPending ? <PaneFill className="min-h-[420px]"><Loading /></PaneFill>
+          : detail.isError ? <PaneFill className="min-h-[420px]"><ErrorState error={detail.error} onRetry={() => detail.refetch()} /></PaneFill>
+          : (
+            <>
+              <ClaimBanner isOpen={isOpen} claim={claim} onNext={next ? () => open(next) : undefined} />
+              <ListingReview detail={detail.data} />
+            </>
+          )}
       </div>
 
-      {lock.isSuccess && (
+      {claim.isSuccess && (canApprove || canReject) && (
         <ActionBar>
           <div className="me-auto min-w-0 text-[13px]">
             {decide.isError && !dialog && (
               <span role="alert" className="inline-flex items-center gap-2 text-red-700"><AlertTriangle className="size-4 shrink-0" />{(decide.error as ApiError).message}</span>
             )}
           </div>
-          <Button variant="danger" aria-keyshortcuts="R" onClick={() => setDialog('reject')}><X />{t('review.reject')}<Kbd>R</Kbd></Button>
-          <Button aria-keyshortcuts="C" onClick={() => setDialog('request_changes')}><Pencil />{t('review.requestChanges')}<Kbd>C</Kbd></Button>
-          <Button variant="primary" aria-keyshortcuts="Control+Enter Meta+Enter" loading={decide.isPending && !dialog} onClick={() => decide.mutate({ decision: 'approve' })}>
-            <Check />{t('review.approve')}<Kbd onBrand>{MOD} ↵</Kbd>
-          </Button>
+          {canReject && <Button variant="danger" aria-keyshortcuts="R" onClick={() => setDialog('reject')}><X />{t('review.reject')}<Kbd>R</Kbd></Button>}
+          {canReject && <Button aria-keyshortcuts="C" onClick={() => setDialog('request_changes')}><Pencil />{t('review.requestChanges')}<Kbd>C</Kbd></Button>}
+          {canApprove && (
+            <Button variant="primary" aria-keyshortcuts="Control+Enter Meta+Enter" loading={decide.isPending && !dialog} onClick={() => decide.mutate({ decision: 'approve' })}>
+              <Check />{t('review.approve')}<Kbd onBrand>{MOD} ↵</Kbd>
+            </Button>
+          )}
         </ActionBar>
       )}
 
       <ReasonDialog
         open={dialog !== null}
         title={dialog === 'reject' ? t('review.rejectTitle') : t('review.changesTitle')}
-        hint={t('review.reasonHint')}
+        hint={reasons.isError ? t('review.reasonsUnavailable') : t('review.reasonHint')}
         confirmLabel={dialog === 'reject' ? t('review.reject') : t('review.requestChanges')}
         danger={dialog === 'reject'}
         loading={decide.isPending}
-        error={decide.error as ApiError | null}
+        error={decide.error}
+        reasons={reasonChoices}
         onClose={() => setDialog(null)}
-        onConfirm={(reason) => decide.mutate({ decision: dialog!, reason })}
+        onConfirm={({ reason, note }) => decide.mutate({ decision: dialog!, reasonCode: reason, note })}
       />
     </FitPage>
   );
 }
 
-function ListingReview({ item }: { item: ReviewItem }) {
+function ClaimBanner({ isOpen, claim, onNext }: { isOpen: boolean; claim: { isSuccess: boolean; isPending: boolean; error: unknown }; onNext?: () => void }) {
   const { t } = useTranslation();
-  const l = item.listing;
-  const sale = l.purpose === 'sale';
-  const owner = l.publisherType === 'owner';
-  const photosOk = l.photos >= 3 && l.photos <= 20;
-  const pricePerM2 = Math.round(l.priceUsd / l.areaM2);
-  const dupPct = item.duplicateOf ? Math.round(item.duplicateOf.similarity * 100) : 0;
+  if (!isOpen) return <Banner tone="sky" compact icon={<Lock />}>{t('review.closedItem')}</Banner>;
+  if (claim.isSuccess) {
+    return (
+      <Banner tone="brand" compact icon={
+        <span className="relative mt-[3px] flex size-2"><span className="absolute inset-0 animate-ping rounded-full bg-brand-500/50" /><span className="relative size-2 rounded-full bg-brand-500" /></span>
+      }>{t('review.youHold')}</Banner>
+    );
+  }
+  if (claim.error) {
+    const locked = claim.error instanceof ApiError && claim.error.code === 'REVIEW_TASK_LOCKED';
+    return (
+      <Banner tone="amber" icon={<Lock />}>
+        <span className="me-3">{locked ? t('review.lockedReadOnly') : (claim.error instanceof ApiError ? claim.error.message : t('errors.UNKNOWN'))}</span>
+        {onNext && <button type="button" onClick={onNext} className="font-semibold underline underline-offset-2">{t('review.next')}</button>}
+      </Banner>
+    );
+  }
+  return <Banner tone="sky" compact icon={<Lock />}>{t('review.claiming')}</Banner>;
+}
+
+/* ---------------------------------------------------------------- Listing content */
+
+const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v : undefined);
+const num = (v: unknown) => (typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' && !Number.isNaN(Number(v)) ? Number(v) : undefined);
+
+/** Renders a payload value for the diff table. */
+function display(field: string, value: unknown): string {
+  if (value === null || value === undefined || value === '') return '—';
+  if (field === 'images' && typeof value === 'object') {
+    const v = value as { count?: number; added?: number; removed?: number };
+    return v.added !== undefined ? `${v.count ?? 0} (+${v.added} / −${v.removed ?? 0})` : String(v.count ?? 0);
+  }
+  if (typeof value === 'number') return fmtNumber(value);
+  if (typeof value === 'string') return value;
+  return JSON.stringify(value);
+}
+
+function ListingReview({ detail }: { detail: ReviewTaskDetail }) {
+  const { t } = useTranslation();
+  const { task, listing, submitted, changes, duplicates } = detail;
+  const p = submitted.payload;
+  const title = str(p.title_ar) ?? str(p.title_en) ?? listing.reference;
+  const price = num(p.price_amount);
+  const currency = str(p.price_currency) ?? 'USD';
+  const area = num(p.area_sqm);
+  const photos = submitted.images.length;
+  const photosOk = photos >= 3 && photos <= 20;
+  const owner = listing.publisher_type === 'owner';
+  const topDuplicate = duplicates[0];
+  const changed = changes ? Object.entries(changes) : [];
 
   const checks: { ok: boolean; label: string; detail?: ReactNode }[] = [
-    { ok: photosOk, label: t('review.checkPhotos'), detail: <bdi dir="ltr">{l.photos} / 3–20</bdi> },
-    { ok: !item.duplicateOf, label: t('review.checkDuplicate'), detail: item.duplicateOf && <>{dupPct}% {t('review.similarity')} · <bdi>{item.duplicateOf.reference}</bdi></> },
-    { ok: !item.reportReason, label: t('review.checkReports'), detail: item.reportReason },
+    { ok: photosOk, label: t('review.checkPhotos'), detail: <bdi dir="ltr">{photos} / 3–20</bdi> },
+    { ok: duplicates.length === 0, label: t('review.checkDuplicate'), detail: topDuplicate && <>{Math.round(topDuplicate.score * 100)}% {t('review.similarity')}</> },
+    { ok: detail.open_reports === 0, label: t('review.checkReports'), detail: detail.open_reports > 0 ? t('review.openReports', { n: detail.open_reports }) : undefined },
   ];
   const passed = checks.filter((c) => c.ok).length;
 
+  const rows: [string, ReactNode][] = [
+    [t('review.fields.rooms'), num(p.rooms) !== undefined ? fmtNumber(num(p.rooms)!) : undefined],
+    [t('review.fields.bathrooms'), num(p.bathrooms) !== undefined ? fmtNumber(num(p.bathrooms)!) : undefined],
+    [t('review.fields.floor'), num(p.floor) !== undefined ? fmtNumber(num(p.floor)!) : undefined],
+    [t('review.fields.furnishing'), str(p.furnishing) && t(`review.furnishing.${str(p.furnishing)}`, { defaultValue: str(p.furnishing) })],
+    [t('review.fields.area_sqm'), area !== undefined ? `${fmtNumber(area)} ${t('review.area')}` : undefined],
+    [t('review.photosLabel'), <span className={cn(!photosOk && 'font-medium text-red-700')}>{fmtNumber(photos)}</span>],
+    [t('review.revision'), fmtNumber(submitted.revision_number)],
+    [t('review.submittedAt'), fmtDateTime(task.submitted_at)],
+  ];
+  const facts = rows.filter(([, value]) => value !== undefined && value !== '');
+
   return (
     <>
-      <Banner tone="brand" compact icon={
-        <span className="relative mt-[3px] flex size-2"><span className="absolute inset-0 animate-ping rounded-full bg-brand-500/50" /><span className="relative size-2 rounded-full bg-brand-500" /></span>
-      }>
-        {t('review.youHold')}
-      </Banner>
-      {item.reportReason && <Banner tone="red" icon={<Flag />}><b className="font-semibold">{t('review.report')}:</b> {item.reportReason}</Banner>}
-      {item.duplicateOf && (
+      {detail.open_reports > 0 && <Banner tone="red" icon={<Flag />}>{t('review.openReports', { n: detail.open_reports })}</Banner>}
+      {topDuplicate && (
         <Banner tone="amber" icon={<Copy />}>
-          {t('review.duplicateOf')} <b className="num">{item.duplicateOf.reference}</b> — <span className="num font-semibold">{dupPct}%</span> {t('review.similarity')}
+          {t('review.duplicateOf')} <b className="num">{shortId(topDuplicate.similar_listing_id)}</b> — <span className="num font-semibold">{Math.round(topDuplicate.score * 100)}%</span> {t('review.similarity')}
         </Banner>
       )}
       {owner && <Banner tone="sky" icon={<ShieldAlert />}>{t('review.ownerNotice')}</Banner>}
@@ -342,31 +370,32 @@ function ListingReview({ item }: { item: ReviewItem }) {
       <header className={cn('flex flex-wrap items-end justify-between gap-x-10 gap-y-5 border-b border-line py-7', GUTTER)}>
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <bdi className="num text-xs font-medium text-ink-500">{l.reference}</bdi>
-            <Badge tone={sale ? 'brand' : 'sky'} dot>{t(`common.${l.purpose}`)}</Badge>
-            <Badge>{l.propertyType}</Badge>
+            <bdi className="num text-xs font-medium text-ink-500">{listing.reference}</bdi>
+            <Badge>{t(`review.queues.${task.queue}`)}</Badge>
           </div>
-          <h1 className="mt-2.5 text-[22px] font-semibold leading-snug tracking-tight text-ink-950 sm:text-2xl">{l.title}</h1>
+          <h1 className="mt-2.5 text-[22px] font-semibold leading-snug tracking-tight text-ink-950 sm:text-2xl">{title}</h1>
           <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-ink-500">
-            <span className="inline-flex items-center gap-1.5"><MapPin className="size-3.5 text-ink-400" aria-hidden />{l.neighborhood}</span>
+            {str(p.address_line) && <span className="inline-flex items-center gap-1.5"><MapPin className="size-3.5 text-ink-400" aria-hidden />{str(p.address_line)}</span>}
             <span className="inline-flex items-center gap-1.5">
               {owner ? <User className="size-3.5 text-ink-400" aria-hidden /> : <Building2 className="size-3.5 text-ink-400" aria-hidden />}
-              <bdi>{l.publisherName}</bdi>
+              {owner ? t('common.owner') : t('common.office')}
             </span>
-            <Age iso={item.submittedAt} />
+            <Age iso={task.submitted_at} />
           </div>
         </div>
-        <div className="num text-end">
-          <div className="text-[32px] font-semibold leading-none tracking-tight text-ink-950">{fmtUsd(l.priceUsd)}</div>
-          <div className="mt-2 text-xs text-ink-500">{sale ? <>{fmtUsd(pricePerM2)} / {t('review.area')}</> : t('common.perMonth')}</div>
-        </div>
+        {price !== undefined && (
+          <div className="num text-end">
+            <div className="text-[32px] font-semibold leading-none tracking-tight text-ink-950">{fmtMoney(price, currency)}</div>
+            {area ? <div className="mt-2 text-xs text-ink-500">{fmtMoney(Math.round(price / area), currency)} / {t('review.area')}</div> : null}
+          </div>
+        )}
       </header>
 
       <div className="grid flex-1 gap-px bg-line lg:grid-cols-[minmax(0,1fr)_minmax(300px,380px)] [&>*]:bg-surface">
         <div className="min-w-0">
-          {item.diff && (
+          {changed.length > 0 && (
             <section className="border-b border-line">
-              <SectionHeader icon={<GitCompare />} title={t('review.diff')} aside={<Badge tone="amber">{t('review.changedFields', { n: item.diff.length })}</Badge>} />
+              <SectionHeader icon={<GitCompare />} title={t('review.diff')} aside={<Badge tone="amber">{t('review.changedFields', { n: changed.length })}</Badge>} />
               <div className="overflow-x-auto">
                 <table className="w-full border-t border-line text-[13.5px]">
                   <thead className="bg-paper text-xs text-ink-500">
@@ -377,11 +406,11 @@ function ListingReview({ item }: { item: ReviewItem }) {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-line border-t border-line">
-                    {item.diff.map((d) => (
-                      <tr key={d.field}>
-                        <td className={cn('py-3 font-medium text-ink-700', CELL)}>{d.field}</td>
-                        <td className={cn('py-3 text-red-700 line-through decoration-red-700/40', CELL)}>{d.before}</td>
-                        <td className={cn('bg-green-50 py-3 font-medium text-green-700', CELL)}>{d.after}</td>
+                    {changed.map(([field, d]) => (
+                      <tr key={field}>
+                        <td className={cn('py-3 font-medium text-ink-700', CELL)}>{t(`review.fields.${field}`, { defaultValue: field })}</td>
+                        <td className={cn('py-3 text-red-700 line-through decoration-red-700/40', CELL)}>{display(field, d.before)}</td>
+                        <td className={cn('bg-green-50 py-3 font-medium text-green-700', CELL)}>{display(field, d.after)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -392,19 +421,9 @@ function ListingReview({ item }: { item: ReviewItem }) {
 
           <section>
             <SectionHeader icon={<FileText />} title={t('review.details')} />
+            {str(p.description) && <p className={cn('whitespace-pre-line pb-4 text-[13.5px] leading-relaxed text-ink-800', GUTTER)}>{str(p.description)}</p>}
             <dl className={cn('pb-3', GUTTER)}>
-              <Prop label={t('review.publisher')}>
-                <span className="inline-flex items-center gap-2">
-                  <Avatar name={l.publisherName} size="xs" /><bdi className="font-medium">{l.publisherName}</bdi>
-                  <Badge>{owner ? t('common.owner') : t('common.office')}</Badge>
-                </span>
-              </Prop>
-              <Prop label={t('review.propertyType')}>{l.propertyType}</Prop>
-              <Prop label={t('review.neighborhood')}>{l.neighborhood}</Prop>
-              <Prop label={t('review.areaLabel')}><span className="num">{fmtNumber(l.areaM2)} {t('review.area')}</span></Prop>
-              {sale && <Prop label={t('review.pricePerM2')}><span className="num">{fmtUsd(pricePerM2)}</span></Prop>}
-              <Prop label={t('review.photosLabel')}><span className={cn('num', !photosOk && 'font-medium text-red-700')}>{l.photos}</span></Prop>
-              <Prop label={t('review.submittedAt')}><span className="num">{fmtDateTime(item.submittedAt)}</span></Prop>
+              {facts.map(([label, value]) => <Prop key={label} label={label}><span className="num">{value}</span></Prop>)}
             </dl>
           </section>
         </div>
@@ -439,66 +458,5 @@ function ListingReview({ item }: { item: ReviewItem }) {
         </aside>
       </div>
     </>
-  );
-}
-
-/* ---------------------------------------------------------------- Bits */
-
-function DecidedBanner({ flash }: { flash: Decided | null }) {
-  const { t } = useTranslation();
-  return (
-    <div role="status" aria-live="polite">
-      {flash && (
-        <Banner tone="green" compact icon={<CheckCircle2 />}>
-          {t(`review.decided.${flash.decision}`)} · <bdi className="num">{flash.reference}</bdi>
-          {flash.advanced && <span className="font-normal opacity-80"> — {t('review.nextOpened')}</span>}
-        </Banner>
-      )}
-    </div>
-  );
-}
-
-function Age({ iso, className }: { iso: string; className?: string }) {
-  const { t } = useTranslation();
-  const sla = slaOf(iso);
-  const hint = sla === 'ok' ? undefined : t(sla === 'warn' ? 'review.slaWarn' : 'review.slaBreach');
-  return (
-    <span title={hint} className={cn(
-      'num inline-flex items-center gap-1.5 whitespace-nowrap',
-      { ok: 'text-ink-500', warn: 'text-amber-700', breach: 'font-medium text-red-700' }[sla], className,
-    )}>
-      {sla === 'ok' ? <Clock className="size-3.5 text-ink-400" aria-hidden /> : <span aria-hidden className="size-1.5 rounded-full bg-current" />}
-      <bdi>{fmtRelative(iso)}</bdi>
-      {hint && <span className="sr-only"> — {hint}</span>}
-    </span>
-  );
-}
-
-function Kbd({ children, onBrand }: { children: ReactNode; onBrand?: boolean }) {
-  return (
-    <kbd dir="ltr" className={cn(
-      'ms-1 hidden h-5 min-w-5 place-items-center rounded-[5px] px-1 font-sans text-[10.5px] font-medium leading-none lg:inline-grid',
-      onBrand ? 'bg-white/20 text-white' : 'border border-line-strong bg-paper text-ink-500',
-    )}>{children}</kbd>
-  );
-}
-
-function Shortcut({ keys, label }: { keys: string[]; label: string }) {
-  return (
-    <div className="flex items-center justify-between gap-4">
-      <dt className="text-ink-500">{label}</dt>
-      <dd className="flex gap-1">{keys.map((k) => (
-        <kbd key={k} dir="ltr" className="inline-grid h-5 min-w-5 place-items-center rounded-[5px] border border-line-strong bg-paper px-1 font-sans text-[10.5px] font-medium leading-none text-ink-500">{k}</kbd>
-      ))}</dd>
-    </div>
-  );
-}
-
-function IconButton({ label, disabled, onClick, children }: { label: string; disabled?: boolean; onClick: () => void; children: ReactNode }) {
-  return (
-    <button type="button" aria-label={label} title={label} disabled={disabled} onClick={onClick}
-      className="grid size-8 place-items-center rounded-lg text-ink-500 transition-colors hover:bg-ink-100 hover:text-ink-950 disabled:pointer-events-none disabled:opacity-35 [&_svg]:size-4">
-      {children}
-    </button>
   );
 }
