@@ -84,7 +84,7 @@ export function LoginPage() {
         </div>
 
         <div className="flex flex-1 items-center justify-center py-10">
-          <div className="w-full max-w-[380px] animate-fade-in" key={step.kind}>
+          <div className="w-full max-w-[400px] animate-fade-in rounded-2xl border border-line bg-surface p-6 shadow-[var(--shadow-card)] sm:p-7" key={step.kind}>
             <div className="mb-8">
               <div className="mb-5 flex items-center gap-2">
                 {[1, 2].map((s) => (
@@ -126,7 +126,7 @@ export function LoginPage() {
             {step.kind === 'recovery' && <RecoveryCodes grant={step.grant} onContinue={() => finish(step.grant)} />}
 
             {env.apiMode === 'mock' && step.kind === 'credentials' && (
-              <div className="mt-8 rounded-xl border border-dashed border-line-strong p-4">
+              <div className="mt-8 rounded-xl border border-dashed border-line-strong bg-paper/70 p-4">
                 <p className="mb-3 text-xs text-ink-500">{t('login.demo')}</p>
                 <div className="flex flex-wrap gap-1.5">
                   {DEMO.map((d) => {

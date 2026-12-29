@@ -7,35 +7,34 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
- * Inside design tokens — from the brand mark: charcoal brackets, one orange corner.
- * Charcoal carries structure and primary actions; orange is the signature, used sparingly
- * (active state, selection, focus, the goal we are chasing). Status colours stay separate
- * so orange never reads as "approved": green = done/positive, amber = waiting, red = risk.
+ * Inside design tokens — charcoal structure, one orange signal from the brand mark.
+ * Surfaces sit on a cooler paper so tables, headers, and panes read as layered work
+ * surfaces rather than a single flat sheet. Orange stays reserved for action, focus,
+ * and live state; status colours remain independent.
  *
  * The ink scale is semantic: low steps are surfaces, high steps are text. Dark mode
  * inverts the scale, so every component themes itself without `dark:` overrides.
- * `night-*` never inverts — use it for surfaces that are always dark (login brand panel).
+ * `night-*` never inverts — use it for surfaces that are always dark (sidebar, login).
  */
 @theme {
   --font-sans: "IBM Plex Sans Arabic", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
 
-  --color-ink-950: #1d1d1f;
-  --color-ink-900: #2b2b2d;
-  --color-ink-800: #3a3a3c;
-  --color-ink-700: #505054;
-  --color-ink-500: #737379;
-  --color-ink-400: #9a9aa0;
-  --color-ink-300: #c8c8cc;
-  --color-ink-200: #e5e5e7;
-  --color-ink-100: #f1f1f2;
+  --color-ink-950: #161618;
+  --color-ink-900: #242426;
+  --color-ink-800: #3a3a3d;
+  --color-ink-700: #545458;
+  --color-ink-500: #737378;
+  --color-ink-400: #9b9ba1;
+  --color-ink-300: #c9c9cd;
+  --color-ink-200: #e4e4e6;
+  --color-ink-100: #f0f0f2;
 
-  --color-paper: #f8f8f7;
+  --color-paper: #f3f3f1;
   --color-surface: #ffffff;
   --color-raised: #ffffff;
-  --color-line: #ebebe9;
-  --color-line-strong: #dcdcd9;
+  --color-line: #e6e6e3;
+  --color-line-strong: #d5d5d1;
 
-  /* Brand orange (logo: #F7941D). 700 is the accessible text step on light surfaces. */
   --color-brand-700: #a95503;
   --color-brand-600: #e07d0b;
   --color-brand-500: #f7941d;
@@ -58,27 +57,28 @@
   --color-sky-500: #3b82c4;
   --color-sky-100: #deebf8;
 
-  --color-night-950: #0f0f10;
-  --color-night-900: #18181a;
-  --color-night-800: #242427;
+  --color-night-950: #0c0c0d;
+  --color-night-900: #141416;
+  --color-night-800: #1e1e21;
 
-  --color-backdrop: rgb(20 20 22 / 0.45);
+  --color-backdrop: rgb(12 12 14 / 0.52);
 
-  --radius-card: 14px;
-  --shadow-xs: 0 1px 2px rgb(20 20 22 / 0.05);
-  --shadow-card: 0 1px 2px rgb(20 20 22 / 0.04), 0 0 0 1px rgb(20 20 22 / 0.015);
-  --shadow-pop: 0 12px 32px -8px rgb(20 20 22 / 0.2), 0 4px 8px -4px rgb(20 20 22 / 0.08);
+  --radius-card: 16px;
+  --shadow-xs: 0 1px 1px rgb(16 16 18 / 0.04);
+  --shadow-card: 0 1px 2px rgb(16 16 18 / 0.05), 0 8px 24px -16px rgb(16 16 18 / 0.18);
+  --shadow-pop: 0 18px 48px -16px rgb(16 16 18 / 0.28), 0 6px 16px -8px rgb(16 16 18 / 0.12);
+  --shadow-sidebar: inset -1px 0 0 rgb(255 255 255 / 0.04);
 
-  --animate-fade-in: fade-in 0.28s cubic-bezier(0.2, 0.7, 0.2, 1) both;
-  --animate-pop-in: pop-in 0.18s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  --animate-fade-in: fade-in 0.22s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  --animate-pop-in: pop-in 0.16s cubic-bezier(0.2, 0.7, 0.2, 1) both;
   --animate-shimmer: shimmer 1.6s ease-in-out infinite;
 
   @keyframes fade-in {
-    from { opacity: 0; transform: translateY(4px); }
+    from { opacity: 0; transform: translateY(3px); }
     to { opacity: 1; transform: none; }
   }
   @keyframes pop-in {
-    from { opacity: 0; transform: translateY(4px) scale(0.98); }
+    from { opacity: 0; transform: translateY(6px) scale(0.985); }
     to { opacity: 1; transform: none; }
   }
   @keyframes shimmer {
@@ -90,21 +90,21 @@
 :root.dark {
   color-scheme: dark;
 
-  --color-ink-950: #f5f5f6;
-  --color-ink-900: #e7e7e9;
-  --color-ink-800: #d0d0d4;
-  --color-ink-700: #b1b1b7;
-  --color-ink-500: #86868d;
-  --color-ink-400: #66666c;
-  --color-ink-300: #47474c;
-  --color-ink-200: #2f2f33;
-  --color-ink-100: #212124;
+  --color-ink-950: #f6f6f7;
+  --color-ink-900: #e8e8ea;
+  --color-ink-800: #d2d2d6;
+  --color-ink-700: #b4b4ba;
+  --color-ink-500: #8a8a91;
+  --color-ink-400: #6a6a70;
+  --color-ink-300: #48484d;
+  --color-ink-200: #2e2e32;
+  --color-ink-100: #222226;
 
-  --color-paper: #0e0e10;
-  --color-surface: #161618;
-  --color-raised: #1c1c1f;
-  --color-line: #27272b;
-  --color-line-strong: #333338;
+  --color-paper: #0c0c0e;
+  --color-surface: #151517;
+  --color-raised: #1b1b1e;
+  --color-line: #26262a;
+  --color-line-strong: #343438;
 
   --color-brand-700: #ffb560;
   --color-brand-600: #f7941d;
@@ -128,11 +128,12 @@
   --color-sky-500: #5aa0dd;
   --color-sky-100: #122b42;
 
-  --color-backdrop: rgb(0 0 0 / 0.6);
+  --color-backdrop: rgb(0 0 0 / 0.64);
 
-  --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.3);
-  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.25);
-  --shadow-pop: 0 16px 40px -8px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(255 255 255 / 0.04);
+  --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.28);
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.28), 0 10px 28px -18px rgb(0 0 0 / 0.55);
+  --shadow-pop: 0 20px 50px -16px rgb(0 0 0 / 0.7), 0 0 0 1px rgb(255 255 255 / 0.04);
+  --shadow-sidebar: inset -1px 0 0 rgb(255 255 255 / 0.04);
 }
 
 @layer base {
@@ -144,7 +145,7 @@
   }
   body {
     font-size: 14px;
-    line-height: 1.6;
+    line-height: 1.55;
     background: var(--color-paper);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -154,25 +155,38 @@
   :focus-visible { outline: 2px solid var(--color-brand-500); outline-offset: 2px; border-radius: 6px; }
   .num { font-variant-numeric: tabular-nums; }
 
-  /* Quiet scrollbars that match the surface they sit on. */
   * { scrollbar-width: thin; scrollbar-color: var(--color-ink-200) transparent; }
   *::-webkit-scrollbar { width: 10px; height: 10px; }
   *::-webkit-scrollbar-thumb { background: var(--color-ink-200); border-radius: 999px; border: 3px solid transparent; background-clip: content-box; }
   *::-webkit-scrollbar-thumb:hover { background-color: var(--color-ink-300); }
 
   dialog[open] { animation: var(--animate-pop-in); }
-  dialog::backdrop { background: var(--color-backdrop); backdrop-filter: blur(3px); }
+  dialog::backdrop { background: var(--color-backdrop); backdrop-filter: blur(8px); }
 
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
   }
 }
 
-/* Recharts draws with presentation attributes; CSS wins over them, so charts follow the theme. */
 @layer components {
   .chart .recharts-cartesian-grid line { stroke: var(--color-line); }
   .chart .recharts-cartesian-axis-tick-value { fill: var(--color-ink-400); font-size: 11px; }
   .chart .recharts-active-dot circle { stroke: var(--color-surface); }
   .chart .recharts-tooltip-cursor { stroke: var(--color-ink-300); stroke-dasharray: 3 3; }
   .chart .recharts-surface:focus, .chart .recharts-wrapper:focus { outline: none; }
+  .chart .recharts-default-tooltip {
+    background: var(--color-raised) !important;
+    border: 1px solid var(--color-line) !important;
+    border-radius: 10px !important;
+    box-shadow: var(--shadow-pop);
+    color: var(--color-ink-900);
+  }
+
+  .data-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: color-mix(in srgb, var(--color-paper) 88%, var(--color-surface));
+    backdrop-filter: blur(10px);
+  }
 }

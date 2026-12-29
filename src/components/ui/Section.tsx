@@ -6,9 +6,9 @@ import { cn } from '@/lib/cn';
  * hairlines, never floated in boxes. Every region shares one horizontal gutter so text
  * lines up from the page header down to the last table row.
  */
-export const GUTTER = 'px-5 sm:px-6 xl:px-8';
+export const GUTTER = 'px-5 sm:px-7 xl:px-9';
 /** Table cell padding whose outer cells land on the page gutter. */
-export const CELL = 'px-4 first:ps-5 last:pe-5 sm:first:ps-6 sm:last:pe-6 xl:first:ps-8 xl:last:pe-8';
+export const CELL = 'px-4 first:ps-5 last:pe-5 sm:first:ps-7 sm:last:pe-7 xl:first:ps-9 xl:last:pe-9';
 
 /** A page that fills the viewport below the top bar, so its panes scroll independently. */
 export function FitPage({ className, ...rest }: HTMLAttributes<HTMLDivElement>) {

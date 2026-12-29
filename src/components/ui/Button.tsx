@@ -41,7 +41,7 @@ export const Button = forwardRef<HTMLButtonElement, Props>(function Button(
       disabled={disabled || loading}
       aria-busy={loading || undefined}
       className={cn(
-        'inline-flex shrink-0 select-none items-center justify-center rounded-lg font-medium transition-[background-color,border-color,color,box-shadow,transform] duration-150',
+        'inline-flex shrink-0 select-none items-center justify-center rounded-[10px] font-medium transition-[background-color,border-color,color,box-shadow,transform] duration-150',
         'active:translate-y-px disabled:pointer-events-none disabled:opacity-60 [&_svg]:shrink-0',
         variants[variant], sizes[size], className,
       )}

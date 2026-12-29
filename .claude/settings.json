@@ -1,0 +1,21 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(grep -nE \"^[0-9]+:[0-9]+:#{2,3} \\(1[01]|2[0-2]\\)\\\\.|11\\\\.8|22\\\\.\")",
+      "Bash(VITE_API_MODE=mock npx vite --port 5173 --strictPort)",
+      "PowerShell(Get-CimInstance Win32_Process -Filter \"ProcessId=21664\")",
+      "PowerShell(Get-CimInstance Win32_Process -Filter \"Name='node.exe'\")",
+      "PowerShell(Get-NetTCPConnection -LocalPort 5173 -State Listen -ErrorAction SilentlyContinue)",
+      "PowerShell($p = Get-CimInstance Win32_Process -Filter \"ProcessId = 21664\"; if \\($p\\) { $p | Select-Object ProcessId, Name, CreationDate, CommandLine | Format-List } else { \"PID 21664 not running\" }; try { \\(Invoke-WebRequest -Uri http://localhost:5173/ -UseBasicParsing -TimeoutSec 5\\).StatusCode } catch { \"5173: $\\($_.Exception.Message\\)\" })",
+      "PowerShell(npm ci)",
+      "PowerShell(try { \\(Invoke-WebRequest -UseBasicParsing http://localhost:5173/ -TimeoutSec 5\\).StatusCode } catch { $_.Exception.Message }; cd C:\\\\Users\\\\FATEN\\\\Desktop\\\\inside\\\\inside-backend; git log --oneline -5; git branch -r --contains 7095fba)",
+      "PowerShell(Resolve-DnsName api.insidesy.com -ErrorAction SilentlyContinue)",
+      "PowerShell(nslookup api.insidesy.com 8.8.8.8)",
+      "Bash(curl -sS -o /dev/null -w \"http=%{http_code} ip=%{remote_ip} tls_time=%{time_appconnect}\\\\n\" --max-time 20 https://api.insidesy.com/sanctum/csrf-cookie)",
+      "Bash(curl -sS -v --max-time 20 https://api.insidesy.com/ -o /dev/null)",
+      "PowerShell(Resolve-DnsName api.insidesy.com -ErrorAction SilentlyContinue | Select-Object Name, Type, IPAddress, NameHost | Format-Table -AutoSize; \"--- default DNS servers:\"; Get-DnsClientServerAddress -AddressFamily IPv4 | Where-Object { $_.ServerAddresses } | Select-Object InterfaceAlias, ServerAddresses | Format-Table -AutoSize; \"--- resolve via 1.1.1.1:\"; Resolve-DnsName api.insidesy.com -Server 1.1.1.1 -ErrorAction SilentlyContinue | Select-Object Name, Type, IPAddress | Format-Table -AutoSize; \"--- admin.insidesy.com:\"; Resolve-DnsName admin.insidesy.com -ErrorAction SilentlyContinue | Select-Object Name, Type, IPAddress | Format-Table -AutoSize)",
+      "Bash(netstat -ano)",
+      "PowerShell(Get-CimInstance Win32_Process -Filter \"Name='node.exe'\" | Where-Object { $_.CommandLine -match 'vite|drive\\\\.mjs|npm-cli|install' } | Select-Object ProcessId, CreationDate, CommandLine | Format-List; Get-NetTCPConnection -LocalPort 5173 -State Listen -ErrorAction SilentlyContinue | Select-Object OwningProcess)"
+    ]
+  }
+}

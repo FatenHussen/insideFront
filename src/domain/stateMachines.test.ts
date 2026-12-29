@@ -14,10 +14,18 @@ describe('ST-01 listing machine', () => {
 
 describe('ST-02 request machine', () => {
   it('accepting moves to searching', () => {
-    expect(nextState(REQUEST_MACHINE, 'in_review', 'accept_and_assign')).toBe('active_searching');
+    expect(nextState(REQUEST_MACHINE, 'pending_review', 'accept')).toBe('searching');
   });
-  it('a material edit sends an active request back to review', () => {
-    expect(nextState(REQUEST_MACHINE, 'active_viewing', 'material_edit')).toBe('in_review');
+  it('the first offer moves a searching request to offers_received; later ones keep the status', () => {
+    expect(nextState(REQUEST_MACHINE, 'searching', 'send_offers')).toBe('offers_received');
+    expect(nextState(REQUEST_MACHINE, 'viewing', 'send_offers')).toBe('viewing');
+  });
+  it('offers need an accepted request', () => {
+    expect(nextState(REQUEST_MACHINE, 'pending_review', 'send_offers')).toBeNull();
+  });
+  it('closed and rejected are final', () => {
+    expect(allowedActions(REQUEST_MACHINE, 'closed')).toEqual([]);
+    expect(allowedActions(REQUEST_MACHINE, 'rejected')).toEqual([]);
   });
 });
 

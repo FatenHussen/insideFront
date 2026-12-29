@@ -11,8 +11,10 @@ export interface ReasonChoice { value: string; label: string }
  * Free text by default; with `reasons` the reason is picked from a list (e.g. listing
  * rejection codes) and the text becomes an optional note.
  */
-export function ReasonDialog({ open, title, hint, confirmLabel, danger, loading, error, reasons, minLength = 1, onClose, onConfirm }: {
+export function ReasonDialog({ open, title, hint, noteLabel, noteHint, confirmLabel, danger, loading, error, reasons, minLength = 1, onClose, onConfirm }: {
   open: boolean; title: string; hint?: string; confirmLabel: string; danger?: boolean;
+  /** With `reasons`: the note field's label and hint. Defaults to an internal note; say so when the other party sees it. */
+  noteLabel?: string; noteHint?: string;
   loading?: boolean; error?: unknown; reasons?: ReasonChoice[]; minLength?: number;
   onClose: () => void; onConfirm: (input: { reason: string; note?: string }) => void;
 }) {
@@ -44,7 +46,7 @@ export function ReasonDialog({ open, title, hint, confirmLabel, danger, loading,
                 {reasons.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
               </select>
             </Field>
-            <Field label={t('common.note')} error={noteError}>
+            <Field label={noteLabel ?? t('common.note')} hint={noteHint} error={noteError}>
               <textarea className={`${inputClass} min-h-24 resize-y`} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />
             </Field>
           </>

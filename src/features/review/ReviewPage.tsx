@@ -273,6 +273,9 @@ function TaskDetail({ queue, id }: { queue: TaskQueue; id: string }) {
         open={dialog !== null}
         title={dialog === 'reject' ? t('review.rejectTitle') : t('review.changesTitle')}
         hint={reasons.isError ? t('review.reasonsUnavailable') : t('review.reasonHint')}
+        // The publisher sees last_review.note after the reason label: it is not an internal note.
+        noteLabel={t('review.publisherNote')}
+        noteHint={t('review.publisherNoteHint')}
         confirmLabel={dialog === 'reject' ? t('review.reject') : t('review.requestChanges')}
         danger={dialog === 'reject'}
         loading={decide.isPending}

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, ArrowLeft, Building2, Check, CheckCircle2, ChevronLeft, FileText, History, Pencil, X } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Building2, Check, CheckCircle2, ChevronLeft, FileText, FileWarning, History, Pencil, X } from 'lucide-react';
 import { api } from '@/api';
 import { errorMessage } from '@/api/errors';
 import type { OfficeVerificationDetail, VerificationDecisionValue, VerificationStatus } from '@/domain/types';
@@ -13,7 +13,8 @@ import { Badge, type Tone } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Empty, ErrorState, Loading, SkeletonList } from '@/components/ui/States';
 import { ReasonDialog } from '@/components/domain/ReasonDialog';
-import { fmtBytes, fmtDateTime, fmtNumber } from '@/lib/format';
+import { OfficeImage } from '@/components/domain/OfficeImage';
+import { fmtBytes, fmtDateTime, fmtNumber, localName } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { Age, DecidedBanner, useDecidedFlash, type Decided } from './shared';
 
@@ -165,6 +166,7 @@ function OfficeReview({ detail }: { detail: OfficeVerificationDetail }) {
           {decision.reason && <span className="font-normal"> — {decision.reason}</span>}
         </Banner>
       )}
+      {org.has_commercial_registration_number === false && <Banner tone="amber" icon={<FileWarning />}>{t('review.crMissing')}</Banner>}
 
       <header className={cn('flex flex-wrap items-end justify-between gap-x-10 gap-y-5 border-b border-line py-7', GUTTER)}>
         <div className="min-w-0">
@@ -185,14 +187,40 @@ function OfficeReview({ detail }: { detail: OfficeVerificationDetail }) {
       <div className="grid flex-1 gap-px bg-line lg:grid-cols-[minmax(0,1fr)_minmax(300px,420px)] [&>*]:bg-surface">
         <section className="min-w-0">
           <SectionHeader icon={<Building2 />} title={t('review.officeProfile')} />
+          {/* Cover with the logo over its corner, as the office page shows them; the reviewer judges both. */}
+          <div className={cn('pb-4', GUTTER)}>
+            <div className="relative mb-8">
+              <OfficeImage kind="cover" url={org.cover_url} version={org.profile_version} name={org.commercial_name}
+                className="aspect-[3/1] w-full rounded-xl border border-line" />
+              <OfficeImage kind="logo" url={org.logo_url} version={org.profile_version} name={org.commercial_name}
+                className="absolute -bottom-6 start-4 size-16 rounded-xl border border-line shadow-[var(--shadow-card)] ring-4 ring-surface" />
+            </div>
+          </div>
           {org.description && <p className={cn('whitespace-pre-line pb-4 text-[13.5px] leading-relaxed text-ink-800', GUTTER)}>{org.description}</p>}
           <dl className={cn('pb-3', GUTTER)}>
             {org.address && <Prop label={t('review.officeAddress')}>{org.address}</Prop>}
+            <Prop label={t('review.officeRegion')}>
+              {org.region
+                ? <>{localName(org.region)}{org.region.governorate && <span className="text-ink-500">{t('common.comma')}{localName(org.region.governorate)}</span>}</>
+                : <span className="text-ink-400">{t('review.notProvided')}</span>}
+            </Prop>
             {org.contact_numbers.length > 0 && (
               <Prop label={t('review.officePhones')}>
                 <span className="flex flex-col items-end gap-0.5">{org.contact_numbers.map((n) => <bdi key={n} dir="ltr" className="num">{n}</bdi>)}</span>
               </Prop>
             )}
+            <Prop label={t('review.officeWhatsapp')}>
+              {org.whatsapp_number
+                ? <bdi dir="ltr" className="num">{org.whatsapp_number}</bdi>
+                : <span className="text-ink-400">{t('review.notProvided')}</span>}
+            </Prop>
+            <Prop label={t('review.officeCr')}>
+              <span title={org.has_commercial_registration_number ? t('review.crHidden') : undefined}>
+                <Badge tone={org.has_commercial_registration_number ? 'green' : 'amber'} dot>
+                  {t(org.has_commercial_registration_number ? 'review.crProvided' : 'review.notProvided')}
+                </Badge>
+              </span>
+            </Prop>
             <Prop label={t('review.officeAccount')}>{t(`review.accountStatus.${org.account_status}`, { defaultValue: org.account_status })}</Prop>
             <Prop label={t('review.profileVersion')}><span className="num">{fmtNumber(v.profile_version)}</span></Prop>
             <Prop label={t('review.submittedAt')}><span className="num">{fmtDateTime(v.submitted_at)}</span></Prop>

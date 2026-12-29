@@ -1,10 +1,13 @@
 import type { ApiClient } from './contract';
 import { ApiError } from './errors';
+import { file } from './transport';
+import { adminPath } from './adminPath';
 import { env } from '@/config/env';
 import { useSession } from '@/features/auth/sessionStore';
 import type {
-  AccessGrant, Capabilities, DuplicateCandidate, ListingReport, OfficeVerificationDetail, OfficeVerificationItem,
-  OverviewMetrics, Paginated, RejectionReason, ReviewClaim, ReviewQueue, ReviewTask, ReviewTaskDetail, StaffProfile,
+  AccessGrant, AdminRequest, AuditLogEntry, Capabilities, CatalogItem, DuplicateCandidate, ListingReport, OfficeVerificationDetail,
+  OfficeVerificationItem, OverviewMetrics, Paginated, RejectionReason, RequestDetail, RequestEvent, RequestMatch, RequestOffer,
+  ReviewClaim, ReviewQueue, ReviewTask, ReviewTaskDetail, SensitiveAccessEntry, StaffMember, StaffProfile,
 } from '@/domain/types';
 
 /**
@@ -18,23 +21,26 @@ import type {
  */
 
 /** Success body: { success: true, data, meta }. */
-interface Envelope<T> { success: boolean; data: T }
+interface Envelope<T> { success: boolean; data: T; meta?: { pagination?: Paginated<unknown>['meta'] } }
 
 interface RequestOptions {
   body?: unknown;
   /** Send this token instead of the stored access token (the MFA challenge token). */
   bearer?: string;
+  /** Call the public API (env.publicBaseUrl) without any token. */
+  anonymous?: boolean;
 }
 
-async function request<T>(method: string, path: string, { body, bearer }: RequestOptions = {}): Promise<T> {
-  const token = bearer ?? useSession.getState().token;
+/** Sends one request under the admin API root (or the public one); resolves only for a 2xx response. */
+async function send(method: string, path: string, { body, bearer, anonymous }: RequestOptions = {}): Promise<Response> {
+  const token = anonymous ? undefined : bearer ?? useSession.getState().token;
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (token) headers.Authorization = `Bearer ${token}`;
 
   let res: Response;
   try {
-    res = await fetch(`${env.apiBaseUrl}${path}`, {
+    res = await fetch(`${anonymous ? env.publicBaseUrl : env.apiBaseUrl}${path}`, {
       method,
       headers,
       credentials: 'omit',
@@ -44,22 +50,45 @@ async function request<T>(method: string, path: string, { body, bearer }: Reques
     throw ApiError.network();
   }
 
-  const json: unknown = res.status === 204 ? null : await res.json().catch(() => null);
   if (!res.ok) {
+    const json: unknown = await res.json().catch(() => null);
     const retryAfter = Number(res.headers.get('Retry-After')) || undefined;
     const error = ApiError.fromBody(res.status, json, retryAfter);
     // MFA steps carry their own challenge token: their 401 is handled on the login form.
-    if (error.isUnauthorized && bearer === undefined && useSession.getState().token) useSession.getState().end(error.code);
+    if (error.isUnauthorized && bearer === undefined && !anonymous && useSession.getState().token) useSession.getState().end(error.code);
     throw error;
   }
-  return (json as Envelope<T> | null)?.data as T;
+  return res;
+}
+
+async function envelope<T>(method: string, path: string, options?: RequestOptions): Promise<Envelope<T> | null> {
+  const res = await send(method, path, options);
+  return res.status === 204 ? null : ((await res.json().catch(() => null)) as Envelope<T> | null);
+}
+
+async function request<T>(method: string, path: string, options?: RequestOptions): Promise<T> {
+  return (await envelope<T>(method, path, options))?.data as T;
+}
+
+/** GET a URL the API handed out (e.g. `logo_url`) as a Blob, through the configured API root only. */
+async function blobAt(url: string): Promise<Blob> {
+  const path = adminPath(url);
+  if (path === null) throw ApiError.fromBody(400, null);
+  return (await send('GET', path)).blob();
 }
 
 /** Pagination shape A: { items, pagination } → Paginated. */
 interface PageA<T> { items: T[]; pagination: Paginated<T>['meta'] }
 const toPage = <T,>(page: PageA<T>): Paginated<T> => ({ data: page.items, meta: page.pagination });
 
-const qs = (o: Record<string, unknown>) => {
+/** Pagination shape B (audit logs): `data` is the array, the pagination sits in `meta`. */
+async function pageB<T>(path: string): Promise<Paginated<T>> {
+  const body = await envelope<T[]>('GET', path);
+  const data = body?.data ?? [];
+  return { data, meta: body?.meta?.pagination ?? { current_page: 1, last_page: 1, per_page: data.length, total: data.length } };
+}
+
+const qs = (o: object) => {
   const params = new URLSearchParams(Object.entries(o).filter(([, v]) => v !== undefined).map(([k, v]) => [k, String(v)]));
   const s = params.toString();
   return s ? `?${s}` : '';
@@ -114,15 +143,43 @@ export const httpClient: ApiClient = {
     decide: async (id, decision, reason) => {
       await request('POST', `/organizations/verifications/${id}/decision`, { body: { decision, ...(reason ? { reason } : {}) } });
     },
+    image: blobAt,
   },
-  // Not wired to the Laravel API yet: these paths predate it (see the mock for the intended behaviour).
   requests: {
-    list: (p) => request('GET', `/requests${qs(p)}`),
-    get: (id) => request('GET', `/requests/${id}`),
-    matches: (id) => request('GET', `/requests/${id}/matches`),
-    act: (id, action, payload) => request('POST', `/requests/${id}/actions/${action}`, { body: payload ?? {} }),
-    assignees: () => request('GET', '/team?role=followup'),
+    list: async ({ status, assignedStaffId, unassigned, page }) => toPage(await request<PageA<AdminRequest>>('GET', `/requests${qs({
+      status, assigned_staff_id: assignedStaffId, unassigned: unassigned ? 1 : undefined, page,
+    })}`)),
+    get: (id) => request<RequestDetail>('GET', `/requests/${id}`),
+    matches: async (id, page) => toPage(await request<PageA<RequestMatch>>('GET', `/requests/${id}/matches${qs({ page })}`)),
+    accept: async (id) => (await request<{ request: AdminRequest }>('POST', `/requests/${id}/accept`)).request,
+    reject: async (id, { reasonCode, note }) => (await request<{ request: AdminRequest }>('POST', `/requests/${id}/reject`, {
+      body: { reason_code: reasonCode, ...(note ? { note } : {}) },
+    })).request,
+    merge: async (id, targetId) => {
+      const r = await request<{ request: AdminRequest; merged_request: AdminRequest }>('POST', `/requests/${id}/merge`, { body: { target_request_id: targetId } });
+      return { request: r.request, mergedRequest: r.merged_request };
+    },
+    assign: async (id, staffId) => (await request<{ request: AdminRequest }>('POST', `/requests/${id}/assign`, { body: { staff_id: staffId } })).request,
+    sendOffers: (id, { listingIds, note }) => request<{ offers: RequestOffer[]; request: AdminRequest }>('POST', `/requests/${id}/offers`, {
+      body: { listing_ids: listingIds, ...(note ? { note } : {}) },
+    }),
+    close: async (id, { reason, note }) => (await request<{ request: AdminRequest }>('POST', `/requests/${id}/close`, {
+      body: { reason, ...(note ? { note } : {}) },
+    })).request,
+    addNote: async (id, body) => (await request<{ event: RequestEvent }>('POST', `/requests/${id}/notes`, { body: { body } })).event,
+    revealSeekerPhone: (id, purpose) => request<{ phone: string }>('POST', `/requests/${id}/seeker-phone/reveal`, { body: { purpose } }),
   },
-  pii: { revealPhone: (s) => request('POST', '/pii/phone-reveals', { body: s }) },
-  audit: { list: (p) => request('GET', `/audit${qs(p)}`) },
+  staff: {
+    list: async ({ status, search, page, perPage } = {}) => toPage(await request<PageA<StaffMember>>('GET', `/staff${qs({ status, search, page, per_page: perPage })}`)),
+  },
+  catalog: {
+    list: async (resource, { regionId } = {}) =>
+      (await request<{ items: CatalogItem[] }>('GET', `/catalog/${resource}${qs({ region_id: regionId })}`, { anonymous: true })).items,
+  },
+  audit: {
+    actions: (p) => pageB<AuditLogEntry>(`/audit-logs${qs(p)}`),
+    access: (p) => pageB<SensitiveAccessEntry>(`/sensitive-access-logs${qs(p)}`),
+    exportActions: (p) => file('/audit-logs/export', { ...p }, 'audit-logs.csv'),
+    exportAccess: (p) => file('/sensitive-access-logs/export', { ...p }, 'sensitive-access-logs.csv'),
+  },
 };

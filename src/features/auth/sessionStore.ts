@@ -58,5 +58,8 @@ export const useSession = create<SessionState>()(
 
 export const useCurrentUser = () => useSession((s) => s.staff);
 
+/** Stable fallback so a missing permissions list does not allocate a new array on every snapshot. */
+const NO_PERMISSIONS: string[] = [];
+
 /** The signed-in staff member's permissions, from GET /dashboard/capabilities. */
-export const usePermissions = () => useSession((s) => s.capabilities?.permissions ?? s.staff?.permissions);
+export const usePermissions = () => useSession((s) => s.capabilities?.permissions ?? s.staff?.permissions ?? NO_PERMISSIONS);

@@ -8,25 +8,32 @@
 import type { ApiClient } from '../contract';
 import { ApiError } from '../errors';
 import type {
-  AccessGrant, AuditEntry, Capabilities, OverviewMetrics, Paginated, PropertyRequest, ReviewQueue, StaffProfile,
+  AccessGrant, AdminRequest, AuditLogEntry, Capabilities, OverviewMetrics, Paginated, RequestEvent, RequestMatch, ReviewQueue,
+  StaffMember, StaffProfile,
 } from '@/domain/types';
 import { can } from '@/domain/rbac';
-import { REQUEST_MACHINE, nextState } from '@/domain/stateMachines';
+import { isOpenRequest } from '@/domain/stateMachines';
 import { useSession } from '@/features/auth/sessionStore';
+import { sectionsFor } from './sections';
 import {
-  PHONES, REJECTION_REASONS, TEAM, makeListing, seedAudit, seedDuplicates, seedReports, seedRequests, seedTasks, seedVerifications,
+  CATALOG, PHONES, REJECTION_REASONS, TEAM, officeImageSvg, seedAccessLogs, seedAuditLogs, seedDuplicates, seedListings, seedReports,
+  seedRequests, seedTasks, seedVerifications, type DemoRequest,
 } from './seed';
 
 const CHALLENGE_TTL = 300;
 const CLAIM_MINUTES = 15;
+
+const listings = seedListings();
 
 const db = {
   tasks: seedTasks(),
   reports: seedReports(),
   duplicates: seedDuplicates(),
   verifications: seedVerifications(),
-  requests: seedRequests(),
-  audit: seedAudit(),
+  listings,
+  requests: seedRequests(listings),
+  auditLogs: seedAuditLogs(),
+  accessLogs: seedAccessLogs(),
   /** challenge token → staff id + expiry. */
   challenges: new Map<string, { staffId: string; expiresAt: number }>(),
   /** task id → claim. */
@@ -79,9 +86,14 @@ function grant(challengeToken: string, staff: StaffProfile, recoveryCodes?: stri
   return { token: `mock.${staff.id}.${randomToken()}`, expiresAt: new Date(Date.now() + 12 * 3_600_000).toISOString(), staff: structuredClone(staff), recoveryCodes };
 }
 
-function log(entry: Omit<AuditEntry, 'id' | 'at' | 'actor'>) {
-  const id = (db.audit[0]?.id ?? 0) + 1;
-  db.audit.unshift({ id, at: new Date().toISOString(), actor: currentStaff().full_name, ...entry });
+const randomUuid = () => crypto.randomUUID();
+
+/** Appends to the action log, as the API's AuditLogger does. */
+function log(entry: Pick<AuditLogEntry, 'event_type'> & Partial<Omit<AuditLogEntry, 'id' | 'occurred_at'>>) {
+  db.auditLogs.unshift({
+    id: randomUuid(), actor_type: 'staff_user', actor_id: currentStaff().id, target_type: null, target_id: null, request_id: randomUuid(),
+    occurred_at: new Date().toISOString(), metadata: {}, before_values: {}, after_values: {}, ...entry,
+  });
 }
 
 function paginate<T>(rows: T[], page = 1, perPage = 25): Paginated<T> {
@@ -114,31 +126,59 @@ function viewTask(id: string, staffId: string) {
   });
 }
 
-function findRequest(id: number): PropertyRequest {
-  const r = db.requests.find((x) => x.id === id);
-  if (!r) fail(404, 'NOT_FOUND');
+/* ---- Property requests: the record scope of §22.0 ---- */
+
+const seesAllRequests = (staff: StaffProfile) => can(staff.permissions, 'requests.view_all');
+
+/** requests.view_all sees every request; anyone else only those assigned to them. Out of scope is a 404. */
+function scopedRequest(staff: StaffProfile, id: string): DemoRequest {
+  const r = db.requests.find((x) => x.request.id === id);
+  if (!r || (!seesAllRequests(staff) && r.request.assigned_staff?.id !== staff.id)) fail(404, 'NOT_FOUND');
   return r;
 }
+
+/** Route permission + record scope, as every {propertyRequest} route applies them. */
+function requestFor(id: string, permission?: string): { staff: StaffProfile; r: DemoRequest } {
+  const staff = currentStaff();
+  if (permission ? !can(staff.permissions, permission) : !can(staff.permissions, 'requests.view') && !seesAllRequests(staff)) fail(403, 'FORBIDDEN');
+  return { staff, r: scopedRequest(staff, id) };
+}
+
+function event(r: DemoRequest, staff: StaffProfile | null, e: Pick<RequestEvent, 'event_type'> & Partial<RequestEvent>): RequestEvent {
+  const now = new Date().toISOString();
+  const recorded: RequestEvent = {
+    id: randomUuid(), actor_type: staff ? 'staff' : 'system', actor_id: staff?.id ?? null, from_status: null, to_status: null,
+    payload: {}, occurred_at: now, visible_to_seeker: true, ...e,
+  };
+  r.timeline.push(recorded);
+  if (recorded.visible_to_seeker) r.request.last_activity_at = now;
+  r.request.updated_at = now;
+  return recorded;
+}
+
+/** A status change: the request timeline event plus the audit-log entry. */
+function moveRequest(r: DemoRequest, staff: StaffProfile, to: AdminRequest['status'], e: Pick<RequestEvent, 'event_type'> & Partial<RequestEvent>, auditEvent: string) {
+  const from = r.request.status;
+  r.request.status = to;
+  event(r, staff, { from_status: from, to_status: to, ...e });
+  log({ event_type: auditEvent, target_type: 'property_request', target_id: r.request.id, before_values: { status: from }, after_values: { status: to } });
+}
+
+const presentRequest = (r: DemoRequest): AdminRequest => structuredClone({ ...r.request, offers_count: undefined });
+const requireNote = (field: string, value: string | undefined, max: number) => {
+  if (value && value.length > max) fail(422, 'VALIDATION_ERROR', { [field]: [`The ${field} field must not be greater than ${max} characters.`] });
+};
 
 // Seed one live claim held by another reviewer, so the "locked" state is visible.
 db.tasks.filter((t) => t.task.claimed_by).forEach((t) => db.claims.set(t.task.id, { staffId: t.task.claimed_by!, token: randomToken(), expiresAt: Date.now() + 10 * 60_000 }));
 
-const ACTION_LABEL: Record<string, string> = {
-  accept_and_assign: 'قبول وإسناد طلب', reject: 'رفض طلب', merge: 'دمج طلب', send_offer: 'إرسال عروض',
-  new_offer: 'إرسال عرض جديد', request_viewing: 'تسجيل طلب معاينة', material_edit: 'إعادة طلب للمراجعة', close: 'إغلاق طلب',
-};
-
-const STATE_LABEL: Record<string, string> = {
-  in_review: 'قيد المراجعة', active_searching: 'نبحث لك', active_offers_sent: 'وصلتك عروض',
-  active_viewing: 'معاينة', rejected: 'مرفوض', merged: 'مدموج', closed: 'مغلق',
-};
-
-const SECTIONS: { key: string; label: string; module: string; any: string[] }[] = [
-  { key: 'staff', label: 'Staff', module: 'AccessControl', any: ['staff.view'] },
-  { key: 'customers', label: 'Customers', module: 'Identity', any: ['customers.view'] },
-  { key: 'organizations', label: 'Organizations', module: 'Organizations', any: ['organizations.view'] },
-  { key: 'audit', label: 'Audit', module: 'Audit', any: ['audit.view'] },
-];
+function staffMember({ profile }: (typeof TEAM)[number], i: number): StaffMember {
+  return {
+    id: profile.id, username: profile.username, full_name: profile.full_name, email: profile.email, status: profile.status,
+    mfa_enabled: profile.mfa_enrolled, last_login_at: new Date(Date.now() - (i + 1) * 5_400_000).toISOString(),
+    created_at: '2026-11-20T10:00:00.000000Z', roles: profile.roles.map((name, k) => ({ id: `role-${name}-${k}`, name })), permissions: [...profile.permissions],
+  };
+}
 
 export const mockClient: ApiClient = {
   auth: {
@@ -186,7 +226,7 @@ export const mockClient: ApiClient = {
       await delay(80);
       const staff = currentStaff();
       const capabilities: Capabilities = {
-        sections: SECTIONS.filter((s) => s.any.some((p) => can(staff.permissions, p))).map(({ any: _any, ...s }) => ({ ...s, actions: {} })),
+        sections: sectionsFor(staff.permissions),
         permissions: [...staff.permissions],
         roles: [...staff.roles],
       };
@@ -264,8 +304,7 @@ export const mockClient: ApiClient = {
       if (!claim || claim.staffId !== staff.id || claim.token !== claimToken || claim.expiresAt <= Date.now()) fail(409, 'REVIEW_CLAIM_REQUIRED');
       db.claims.delete(id);
       Object.assign(detail.task, { status: 'decided', decision, reason_code: reasonCode ?? null, reason_note: note ?? null, decided_at: new Date().toISOString() });
-      const label = { approve: 'قبول', reject: 'رفض', request_changes: 'طلب تعديل' }[decision];
-      log({ kind: 'action', action: `${label} إعلان`, subject: detail.listing.reference, before: 'قيد المراجعة', after: label });
+      log({ event_type: 'listing.review_decided', target_type: 'listing', target_id: detail.listing.id, metadata: { decision, reason_code: reasonCode ?? null } });
       return viewTask(id, staff.id).task;
     },
     async rejectionReasons() {
@@ -314,92 +353,226 @@ export const mockClient: ApiClient = {
       v.verification.decided_at = now;
       v.verification.decision = { decision, reason: reason ?? null, reviewer_id: staff.id, decided_at: now };
       v.organization.verification_status = decision === 'approved' ? 'verified' : decision;
-      log({ kind: 'action', action: decision === 'approved' ? 'توثيق مكتب' : 'رفض توثيق مكتب', subject: v.organization.commercial_name });
+      log({
+        event_type: 'organization.verification_decided', target_type: 'organization', target_id: v.organization.id,
+        metadata: { decision }, before_values: { verification_status: 'pending' }, after_values: { verification_status: v.organization.verification_status },
+      });
+    },
+    async image(url) {
+      const staff = currentStaff();
+      if (!can(staff.permissions, 'organizations.view') && !can(staff.permissions, 'organizations.review')) fail(403, 'FORBIDDEN');
+      await delay(200);
+      const org = db.verifications.map((v) => v.organization).find((o) => o.logo_url === url || o.cover_url === url);
+      if (!org) fail(404, 'NOT_FOUND');
+      return new Blob([officeImageSvg(org.commercial_name, org.cover_url === url ? 'cover' : 'logo')], { type: 'image/svg+xml' });
     },
   },
 
   requests: {
-    async list({ scope, page }) {
+    async list({ status, assignedStaffId, unassigned, page }) {
       const staff = currentStaff();
-      if (!can(staff.permissions, 'requests.view')) fail(403, 'FORBIDDEN');
+      if (!can(staff.permissions, 'requests.view') && !seesAllRequests(staff)) fail(403, 'FORBIDDEN');
       await delay();
-      // Follow-up staff only see what is assigned to them, plus the review inbox (§3.9).
-      const all = can(staff.permissions, 'requests.view_all');
-      const visible = all ? db.requests : db.requests.filter((r) => r.state === 'in_review' || r.assignee?.id === staff.id);
-      const rows = visible.filter((r) => {
-        switch (scope) {
-          case 'inbox': return r.state === 'in_review';
-          case 'active': return r.state.startsWith('active_');
-          case 'closed': return ['closed', 'rejected', 'merged'].includes(r.state);
-          case 'mine': return r.assignee?.id === staff.id && r.state.startsWith('active_');
-        }
+      const rows = db.requests
+        .filter(({ request: r }) => seesAllRequests(staff) || r.assigned_staff?.id === staff.id)
+        .filter(({ request: r }) => (!status || r.status === status)
+          && (!assignedStaffId || r.assigned_staff?.id === assignedStaffId)
+          && (!unassigned || !r.assigned_staff))
+        .sort((a, b) => b.request.created_at.localeCompare(a.request.created_at))
+        .map((r) => ({ ...r.request, offers_count: r.offers.length }));
+      return paginate(rows, page, 25);
+    },
+    async get(id) {
+      const { staff, r } = requestFor(id);
+      await delay(150);
+      const visible = (o: DemoRequest) => seesAllRequests(staff) || o.request.assigned_staff?.id === staff.id;
+      return structuredClone({
+        request: presentRequest(r),
+        other_requests: db.requests.filter((o) => o.request.seeker.id === r.request.seeker.id && o !== r && visible(o))
+          .sort((a, b) => b.request.created_at.localeCompare(a.request.created_at)).slice(0, 20)
+          .map(({ request: o }) => ({ id: o.id, reference: o.reference, status: o.status, merged_into_id: o.closure?.merged_into_id ?? null, created_at: o.created_at })),
+        merged_requests: db.requests.filter((o) => o.request.closure?.merged_into_id === r.request.id)
+          .map(({ request: o }) => ({ id: o.id, reference: o.reference, merged_at: o.closure?.closed_at ?? null })),
+        offers: [...r.offers].sort((a, b) => b.sent_at.localeCompare(a.sent_at)),
+        timeline: r.timeline,
       });
-      return paginate(rows.sort((a, b) => a.createdAt.localeCompare(b.createdAt)), page, 20);
     },
-    async get(id) { await delay(150); return structuredClone(findRequest(id)); },
-    async matches(id) {
+    async matches(id, page) {
+      const { r } = requestFor(id);
       await delay();
-      const r = findRequest(id);
-      return Array.from({ length: r.matchesCount }, (_, i) => ({
-        listing: makeListing(id + i * 3, { state: 'published_visible', purpose: r.purpose, propertyType: r.propertyType, neighborhood: r.neighborhoods[i % r.neighborhoods.length]! }),
-        score: Math.round((0.96 - i * 0.07) * 100) / 100,
-      }));
+      // Only accepted, open requests have matches; same purpose, best score first.
+      if (!['searching', 'offers_received', 'viewing'].includes(r.request.status)) return paginate<RequestMatch>([], page, 25);
+      const offered = new Set(r.offers.map((o) => o.listing_id));
+      const rows = db.listings.filter((l) => l.purpose?.id === r.request.criteria.purpose_id)
+        .map((listing, k) => ({ id: `${r.request.id}:${listing.id}`, matched_at: r.request.accepted_at ?? r.request.created_at, listing, score: Math.max(35, 96 - k * 9), already_offered: offered.has(listing.id) }));
+      return paginate(rows, page, 25);
     },
-    async act(id, action, payload = {}) {
-      const staff = currentStaff();
-      const decisions: Record<string, string> = { accept_and_assign: 'requests.accept', reject: 'requests.reject', merge: 'requests.merge' };
-      const permission = decisions[action] ?? 'offers.send';
-      authorize(permission);
-      if (action === 'accept_and_assign' && payload.assigneeId && payload.assigneeId !== staff.id) authorize('requests.assign');
+    async accept(id) {
+      const { staff, r } = requestFor(id, 'requests.accept');
       await delay();
-      const r = findRequest(id);
-      const to = nextState(REQUEST_MACHINE, r.state, action);
-      if (!to) fail(409, 'HTTP_ERROR');
-      if ((action === 'reject' || action === 'close') && !payload.reason?.trim()) fail(422, 'VALIDATION_ERROR', { reason: ['The reason field is required.'] });
-      const isOffer = action === 'send_offer' || action === 'new_offer';
-      if (isOffer && !payload.listingIds?.length) fail(422, 'VALIDATION_ERROR', { listingIds: ['Select at least one listing.'] });
-
-      const before = r.state;
+      if (r.request.status !== 'pending_review') fail(409, 'INVALID_REQUEST_TRANSITION');
       const now = new Date().toISOString();
-      r.state = to;
-      if (action === 'accept_and_assign') {
-        const assignee = staffById(payload.assigneeId ?? staff.id)!;
-        r.assignee = { id: assignee.id, name: assignee.full_name };
-        r.acceptedAt = now;
-        r.timeline.push({ at: now, actor: staff.full_name, kind: 'state', text: `قُبل الطلب وأُسند إلى ${assignee.full_name}` });
-      } else if (isOffer) {
-        r.offersCount += payload.listingIds!.length;
-        r.firstOfferAt ??= now;
-        r.timeline.push({ at: now, actor: staff.full_name, kind: 'offer', text: `أُرسل ${payload.listingIds!.length} عروض${payload.note ? ` — ${payload.note}` : ''}` });
-      } else {
-        r.timeline.push({ at: now, actor: staff.full_name, kind: 'state', text: `${STATE_LABEL[before]} ← ${STATE_LABEL[to]}${payload.reason ? ` (${payload.reason})` : ''}` });
+      if (!seesAllRequests(staff) && !r.request.assigned_staff) {
+        r.request.assigned_staff = { id: staff.id, full_name: staff.full_name, assigned_at: now };
+        event(r, staff, { event_type: 'request.assigned', payload: { assignee_id: staff.id, previous_assignee_id: null, claimed_on_accept: true }, visible_to_seeker: false });
       }
-      if (payload.note && !isOffer) r.timeline.push({ at: now, actor: staff.full_name, kind: 'note', text: payload.note });
-      log({ kind: 'action', action: ACTION_LABEL[action] ?? action, subject: r.reference, before: STATE_LABEL[before], after: STATE_LABEL[to] });
-      return structuredClone(r);
+      r.request.accepted_at ??= now;
+      moveRequest(r, staff, 'searching', { event_type: 'request.accepted' }, 'property_request.accepted');
+      return presentRequest(r);
     },
-    async assignees() {
-      await delay(100);
-      return TEAM.filter((m) => m.profile.roles.includes('follow_up'))
-        .map(({ profile }) => ({ id: profile.id, name: profile.full_name, email: profile.email ?? '' }));
+    async reject(id, { reasonCode, note }) {
+      const { staff, r } = requestFor(id, 'requests.reject');
+      await delay();
+      if (!reasonCode) fail(422, 'VALIDATION_ERROR', { reason_code: ['The reason code field is required.'] });
+      if (reasonCode === 'other' && !note?.trim()) fail(422, 'VALIDATION_ERROR', { note: ['The note field is required when reason code is other.'] });
+      requireNote('note', note, 500);
+      if (r.request.status !== 'pending_review') fail(409, 'INVALID_REQUEST_TRANSITION');
+      const now = new Date().toISOString();
+      r.request.rejection = { reason_code: reasonCode, note: note ?? null, rejected_by: staff.id, rejected_at: now };
+      moveRequest(r, staff, 'rejected', { event_type: 'request.rejected', payload: { reason_code: reasonCode, note: note ?? null } }, 'property_request.rejected');
+      return presentRequest(r);
+    },
+    async merge(id, targetId) {
+      const { staff, r: source } = requestFor(id, 'requests.merge');
+      const target = scopedRequest(staff, targetId);
+      await delay();
+      if (source === target) fail(422, 'MERGE_SAME_REQUEST');
+      if (source.request.seeker.id !== target.request.seeker.id) fail(422, 'MERGE_DIFFERENT_SEEKER');
+      if (source.request.status !== 'pending_review') fail(409, 'MERGE_SOURCE_NOT_PENDING');
+      if (!isOpenRequest(target.request.status)) fail(409, 'MERGE_TARGET_NOT_OPEN');
+      source.request.closure = {
+        reason: 'merged', note: null, closed_by: 'staff', closed_at: new Date().toISOString(),
+        merged_into_id: target.request.id, merged_into_reference: target.request.reference,
+      };
+      moveRequest(source, staff, 'closed', { event_type: 'request.merged_into', payload: { target_request_id: target.request.id, target_reference: target.request.reference } }, 'property_request.merged');
+      event(target, staff, { event_type: 'request.merged_from', payload: { source_request_id: source.request.id, source_reference: source.request.reference } });
+      return { request: presentRequest(target), mergedRequest: presentRequest(source) };
+    },
+    async assign(id, staffId) {
+      const { staff, r } = requestFor(id, 'requests.assign');
+      await delay();
+      const assignee = staffById(staffId);
+      if (!assignee || assignee.status !== 'active' || (!can(assignee.permissions, 'requests.view') && !can(assignee.permissions, 'requests.view_all'))) {
+        fail(422, 'ASSIGNEE_NOT_ELIGIBLE');
+      }
+      if (!isOpenRequest(r.request.status)) fail(409, 'INVALID_REQUEST_TRANSITION');
+      const previous = r.request.assigned_staff?.id ?? null;
+      if (previous === assignee.id) return presentRequest(r);
+      r.request.assigned_staff = { id: assignee.id, full_name: assignee.full_name, assigned_at: new Date().toISOString() };
+      event(r, staff, { event_type: 'request.assigned', payload: { assignee_id: assignee.id, previous_assignee_id: previous }, visible_to_seeker: false });
+      log({ event_type: 'property_request.assigned', target_type: 'property_request', target_id: r.request.id, before_values: { assigned_staff_id: previous }, after_values: { assigned_staff_id: assignee.id } });
+      return presentRequest(r);
+    },
+    async sendOffers(id, { listingIds, note }) {
+      const { staff, r } = requestFor(id, 'offers.send');
+      await delay();
+      if (!listingIds.length || listingIds.length > 20 || new Set(listingIds).size !== listingIds.length) {
+        fail(422, 'VALIDATION_ERROR', { listing_ids: ['Pick between 1 and 20 different listings.'] });
+      }
+      requireNote('note', note, 1000);
+      if (!['searching', 'offers_received', 'viewing'].includes(r.request.status)) fail(409, 'OFFERS_NOT_ALLOWED');
+      const already = new Set(r.offers.map((o) => o.listing_id));
+      const fresh = listingIds.filter((l) => !already.has(l));
+      const picked = fresh.map((l) => db.listings.find((x) => x.id === l));
+      if (picked.some((l) => !l)) fail(422, 'LISTING_NOT_OFFERABLE');
+      if (fresh.length) {
+        const now = new Date().toISOString();
+        const batch = randomUuid();
+        const created = picked.map((listing) => ({
+          id: randomUuid(), batch_id: batch, note: note ?? null, sent_at: now, is_available: true, response: null, response_reason_code: null,
+          response_reason: null, responded_at: null, sender: { first_name: staff.full_name.split(' ')[0]! }, listing: listing!, listing_id: listing!.id, sent_by: staff.id,
+        }));
+        r.offers.push(...created);
+        r.request.first_offer_at ??= now;
+        if (r.request.accepted_at && r.request.first_offer_latency_seconds === null) {
+          r.request.first_offer_latency_seconds = Math.round((Date.parse(now) - Date.parse(r.request.accepted_at)) / 1000);
+        }
+        const from = r.request.status;
+        if (from === 'searching') r.request.status = 'offers_received';
+        event(r, staff, { event_type: 'offer.sent', from_status: from, to_status: r.request.status, payload: { batch_id: batch, offer_ids: created.map((o) => o.id), listing_ids: fresh, note: note ?? null } });
+        log({ event_type: 'property_request.offers_sent', target_type: 'property_request', target_id: r.request.id, metadata: { batch_id: batch, listing_ids: fresh } });
+      }
+      return { offers: structuredClone(r.offers.filter((o) => listingIds.includes(o.listing_id))), request: presentRequest(r) };
+    },
+    async close(id, { reason, note }) {
+      const { staff, r } = requestFor(id, 'offers.send');
+      await delay();
+      if (!['found_via_inside', 'found_elsewhere', 'no_longer_searching'].includes(reason)) fail(422, 'VALIDATION_ERROR', { reason: ['The selected reason is invalid.'] });
+      requireNote('note', note, 500);
+      if (r.request.status === 'rejected') fail(409, 'INVALID_REQUEST_TRANSITION');
+      if (r.request.status === 'closed') return presentRequest(r);
+      r.request.closure = { reason, note: note ?? null, closed_by: 'staff', closed_at: new Date().toISOString(), merged_into_id: null, merged_into_reference: null };
+      moveRequest(r, staff, 'closed', { event_type: 'request.closed', payload: { reason, closed_by: 'staff' } }, 'property_request.closed');
+      return presentRequest(r);
+    },
+    async addNote(id, body) {
+      const { staff, r } = requestFor(id);
+      await delay(150);
+      if (!body.trim()) fail(422, 'VALIDATION_ERROR', { body: ['The body field is required.'] });
+      requireNote('body', body, 2000);
+      const recorded = event(r, staff, { event_type: 'note.added', payload: { body }, visible_to_seeker: false });
+      log({ event_type: 'property_request.note_added', target_type: 'property_request', target_id: r.request.id });
+      return structuredClone(recorded);
+    },
+    async revealSeekerPhone(id, purpose) {
+      // No requests.view on this route, but the record scope still applies.
+      const { staff, r } = requestFor(id, 'sensitive_data.reveal');
+      await delay(200);
+      if (purpose.trim().length < 3 || purpose.length > 300) fail(422, 'VALIDATION_ERROR', { purpose: ['The purpose field must be between 3 and 300 characters.'] });
+      db.accessLogs.unshift({
+        id: randomUuid(), actor_type: 'staff_user', actor_id: staff.id, target_type: 'customer', target_id: r.request.seeker.id, field: 'phone',
+        purpose: `Property request ${r.request.reference}: ${purpose}`, request_id: randomUuid(), occurred_at: new Date().toISOString(),
+      });
+      log({ event_type: 'customer.phone_revealed', target_type: 'customer', target_id: r.request.seeker.id });
+      event(r, staff, { event_type: 'seeker_phone.revealed', visible_to_seeker: false });
+      return { phone: PHONES(r.request.seeker.id) };
     },
   },
 
-  pii: {
-    async revealPhone(subject) {
-      authorize('sensitive_data.reveal');
-      await delay(200);
-      const ref = subject.type === 'request' ? findRequest(subject.id).reference : `listing#${subject.id}`;
-      log({ kind: 'access', action: subject.type === 'request' ? 'كشف رقم باحث' : 'كشف رقم مالك', subject: ref });
-      return { phone: PHONES(subject.id) };
+  staff: {
+    async list({ status, search, page, perPage } = {}) {
+      authorize('staff.view');
+      await delay(120);
+      const term = search?.trim().toLowerCase();
+      const rows = TEAM.map(staffMember)
+        .filter((m) => (!status || m.status === status) && (!term || m.username.includes(term) || m.full_name.toLowerCase().includes(term)))
+        .sort((a, b) => a.username.localeCompare(b.username));
+      return paginate(rows, page, perPage ?? 20);
+    },
+  },
+
+  catalog: {
+    async list(resource, { regionId } = {}) {
+      await delay(100);
+      const rows = CATALOG[resource].filter((c) => !regionId || c.region_id === regionId);
+      return structuredClone(rows);
     },
   },
 
   audit: {
-    async list({ kind, page }) {
+    async actions({ page, event_type, actor_id, target_type, target_id }) {
       authorize('audit.view');
       await delay();
-      return paginate(db.audit.filter((a) => a.kind === kind), page, 20);
+      return paginate(db.auditLogs.filter((e) => (!event_type || e.event_type === event_type) && (!actor_id || e.actor_id === actor_id)
+        && (!target_type || e.target_type === target_type) && (!target_id || e.target_id === target_id)), page, 25);
+    },
+    async access({ page, actor_id, target_type, target_id, field }) {
+      authorize('audit.view');
+      await delay();
+      return paginate(db.accessLogs.filter((e) => (!actor_id || e.actor_id === actor_id) && (!target_type || e.target_type === target_type)
+        && (!target_id || e.target_id === target_id) && (!field || e.field === field)), page, 25);
+    },
+    async exportActions() {
+      authorize('audit.view');
+      if (!can(currentStaff().permissions, 'audit.export')) fail(403, 'FORBIDDEN');
+      await delay();
+      return { blob: new Blob(['occurred_at,event_type\n'], { type: 'text/csv;charset=utf-8' }), filename: 'audit-logs.csv', truncated: false };
+    },
+    async exportAccess() {
+      authorize('audit.view');
+      if (!can(currentStaff().permissions, 'audit.export')) fail(403, 'FORBIDDEN');
+      await delay();
+      return { blob: new Blob(['occurred_at,field\n'], { type: 'text/csv;charset=utf-8' }), filename: 'sensitive-access-logs.csv', truncated: false };
     },
   },
 };

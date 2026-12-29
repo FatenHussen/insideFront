@@ -1,37 +1,47 @@
 import { createBrowserRouter, Navigate } from 'react-router-dom';
-import { lazy, Suspense, type ReactNode } from 'react';
+import { lazy, Suspense, type ComponentType, type ReactNode } from 'react';
 import { AppShell } from '@/components/layout/AppShell';
 import { ErrorBoundary, RouteError } from '@/components/ErrorBoundary';
 import { LoginPage } from '@/features/auth/LoginPage';
+import { AcceptInvitationPage } from '@/features/auth/AcceptInvitationPage';
 import { RequireAuth } from '@/features/auth/Can';
-import { usePermissions } from '@/features/auth/sessionStore';
-import { canAny } from '@/domain/rbac';
+import { usePermissions, useSession } from '@/features/auth/sessionStore';
 import { Loading } from '@/components/ui/States';
-import { ALL_NAV_ITEMS } from './navigation';
-import { PlannedSection } from '@/features/placeholder/PlannedSection';
+import { ALL_NAV_ITEMS, canSeeNav } from './navigation';
 
 // Route-level code splitting: a Reviewer never downloads the overview bundle.
-const KpiPage = lazy(() => import('@/features/dashboard/KpiPage').then((m) => ({ default: m.KpiPage })));
-const ReviewPage = lazy(() => import('@/features/review/ReviewPage').then((m) => ({ default: m.ReviewPage })));
-const RequestsPage = lazy(() => import('@/features/requests/RequestsPage').then((m) => ({ default: m.RequestsPage })));
-const AuditPage = lazy(() => import('@/features/audit/AuditPage').then((m) => ({ default: m.AuditPage })));
+const page = <K extends string>(load: () => Promise<Record<K, ComponentType>>, name: K) =>
+  lazy(() => load().then((m) => ({ default: m[name] })));
 
-const nav = (key: string) => ALL_NAV_ITEMS.find((i) => i.key === key)!;
+const KpiPage = page(() => import('@/features/dashboard/KpiPage'), 'KpiPage');
+const ReviewPage = page(() => import('@/features/review/ReviewPage'), 'ReviewPage');
+const ListingsPage = page(() => import('@/features/listings/ListingsPage'), 'ListingsPage');
+const RequestsPage = page(() => import('@/features/requests/RequestsPage'), 'RequestsPage');
+const InquiriesPage = page(() => import('@/features/inquiries/InquiriesPage'), 'InquiriesPage');
+const ServicesPage = page(() => import('@/features/services/ServicesPage'), 'ServicesPage');
+const OfficesPage = page(() => import('@/features/offices/OfficesPage'), 'OfficesPage');
+const FinancePage = page(() => import('@/features/finance/FinancePage'), 'FinancePage');
+const InvestmentPage = page(() => import('@/features/investment/InvestmentPage'), 'InvestmentPage');
+const ContentPage = page(() => import('@/features/content/ContentPage'), 'ContentPage');
+const SettingsPage = page(() => import('@/features/settings/SettingsPage'), 'SettingsPage');
+const TeamPage = page(() => import('@/features/team/TeamPage'), 'TeamPage');
+const AuditPage = page(() => import('@/features/audit/AuditPage'), 'AuditPage');
+
 const guarded = (key: string, el: ReactNode) => (
-  <RequireAuth any={nav(key).any}><Suspense fallback={<Loading />}>{el}</Suspense></RequireAuth>
+  <RequireAuth nav={key}><Suspense fallback={<Loading />}>{el}</Suspense></RequireAuth>
 );
 
-/** Land each staff member on the first section their permissions open. */
+/** Land each staff member on the first section they may open. */
 function Home() {
   const permissions = usePermissions();
-  const first = ALL_NAV_ITEMS.find((i) => i.ready && canAny(permissions, i.any)) ?? ALL_NAV_ITEMS.find((i) => canAny(permissions, i.any));
+  const capabilities = useSession((s) => s.capabilities);
+  const first = ALL_NAV_ITEMS.find((i) => !i.everyone && canSeeNav(i, capabilities, permissions)) ?? ALL_NAV_ITEMS.find((i) => canSeeNav(i, capabilities, permissions));
   return <Navigate to={first?.path ?? '/login'} replace />;
 }
 
-const planned = ALL_NAV_ITEMS.filter((i) => !i.ready).map((i) => ({ path: i.path.slice(1), element: guarded(i.key, <PlannedSection item={i} />) }));
-
 export const router = createBrowserRouter([
   { path: '/login', element: <ErrorBoundary><LoginPage /></ErrorBoundary>, errorElement: <RouteError /> },
+  { path: '/accept-invitation', element: <ErrorBoundary><AcceptInvitationPage /></ErrorBoundary>, errorElement: <RouteError /> },
   {
     element: <RequireAuth><AppShell /></RequireAuth>,
     errorElement: <RouteError />,
@@ -40,11 +50,20 @@ export const router = createBrowserRouter([
         errorElement: <RouteError />,
         children: [
           { index: true, element: <Home /> },
-          { path: 'kpis', element: guarded('kpis', <KpiPage />) },
+          { path: 'kpis/*', element: guarded('kpis', <KpiPage />) },
           { path: 'review/:queue?/:id?', element: guarded('review', <ReviewPage />) },
+          // Pages below own their sub-paths: read them with useParams()['*'] or nested <Routes>.
+          { path: 'listings/*', element: guarded('listings', <ListingsPage />) },
           { path: 'requests/:scope?/:id?', element: guarded('requests', <RequestsPage />) },
+          { path: 'inquiries/*', element: guarded('inquiries', <InquiriesPage />) },
+          { path: 'services/*', element: guarded('services', <ServicesPage />) },
+          { path: 'offices/:tab?/*', element: guarded('offices', <OfficesPage />) },
+          { path: 'finance/*', element: guarded('finance', <FinancePage />) },
+          { path: 'investment/*', element: guarded('investment', <InvestmentPage />) },
+          { path: 'content/*', element: guarded('content', <ContentPage />) },
+          { path: 'settings/*', element: guarded('settings', <SettingsPage />) },
+          { path: 'team/*', element: guarded('team', <TeamPage />) },
           { path: 'audit/:kind?', element: guarded('audit', <AuditPage />) },
-          ...planned,
           { path: '*', element: <Home /> },
         ],
       },

@@ -1,13 +1,13 @@
 import { useTranslation } from 'react-i18next';
-import type { RequestState } from '@/domain/stateMachines';
+import type { RequestStatus } from '@/domain/stateMachines';
 import { Badge, type Tone } from '@/components/ui/Badge';
 
-const TONE: Record<RequestState, Tone> = {
-  in_review: 'amber', active_searching: 'sky', active_offers_sent: 'brand', active_viewing: 'green',
-  rejected: 'red', merged: 'neutral', closed: 'neutral',
+const TONE: Record<RequestStatus, Tone> = {
+  pending_review: 'amber', searching: 'sky', offers_received: 'brand', viewing: 'green',
+  rejected: 'red', closed: 'neutral',
 };
 
-export function RequestStateBadge({ state }: { state: RequestState }) {
+export function RequestStateBadge({ status }: { status: RequestStatus }) {
   const { t } = useTranslation();
-  return <Badge tone={TONE[state]} dot>{t(`requests.states.${state}`)}</Badge>;
+  return <Badge tone={TONE[status] ?? 'neutral'} dot>{t(`requests.statuses.${status}`, { defaultValue: status })}</Badge>;
 }

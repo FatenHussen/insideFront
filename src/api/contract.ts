@@ -4,12 +4,22 @@
  * so screens never know which one they are talking to.
  */
 import type {
-  AccessGrant, AuditEntry, Capabilities, DuplicateCandidate, ListingReport, LoginChallenge, Match,
-  MfaEnrollment, MfaProof, OfficeVerificationDetail, OfficeVerificationItem, OverviewMetrics, Paginated,
-  PropertyRequest, RejectionReason, ReviewClaim, ReviewDecisionInput, ReviewQueue, ReviewTask,
-  ReviewTaskDetail, StaffProfile, TaskQueue, TeamMember, VerificationDecisionValue,
+  AccessGrant, AdminRequest, AuditFilters, AuditLogEntry, Capabilities, CatalogItem, DuplicateCandidate, ListingReport,
+  LoginChallenge, MfaEnrollment, MfaProof, OfficeVerificationDetail, OfficeVerificationItem, OverviewMetrics, Paginated,
+  PublicCatalogResource, RejectionReason, RequestDetail, RequestEvent, RequestMatch, RequestOffer, RequestRejectionCode,
+  ReviewClaim, ReviewDecisionInput, ReviewQueue, ReviewTask, ReviewTaskDetail, SensitiveAccessEntry, StaffClosureReason,
+  StaffMember, StaffProfile, TaskQueue, VerificationDecisionValue,
 } from '@/domain/types';
-import type { RequestAction } from '@/domain/stateMachines';
+import type { RequestStatus } from '@/domain/stateMachines';
+import type { DownloadedFile } from './transport';
+
+/** GET /requests filters (§22.1). Without requests.view_all the API only returns requests assigned to you. */
+export interface RequestListParams {
+  status?: RequestStatus;
+  assignedStaffId?: string;
+  unassigned?: boolean;
+  page?: number;
+}
 
 export interface ApiClient {
   auth: {
@@ -47,17 +57,44 @@ export interface ApiClient {
     verifications(page?: number): Promise<Paginated<OfficeVerificationItem>>;
     verification(id: string): Promise<OfficeVerificationDetail>;
     decide(id: string, decision: VerificationDecisionValue, reason?: string): Promise<void>;
+    /** An office's `logo_url` or `cover_url` (§11.8). The route needs the bearer token, so the image comes back as a Blob. */
+    image(url: string): Promise<Blob>;
   };
+  /** Property requests inbox (§22). Every call is also bound by the record scope: out of scope is a 404. */
   requests: {
-    list(params: { scope: 'inbox' | 'active' | 'closed' | 'mine'; page?: number }): Promise<Paginated<PropertyRequest>>;
-    get(id: number): Promise<PropertyRequest>;
-    matches(id: number): Promise<Match[]>;
-    act(id: number, action: RequestAction, payload?: { reason?: string; assigneeId?: string; listingIds?: number[]; note?: string; mergeIntoId?: number }): Promise<PropertyRequest>;
-    assignees(): Promise<TeamMember[]>;
+    list(params: RequestListParams): Promise<Paginated<AdminRequest>>;
+    get(id: string): Promise<RequestDetail>;
+    /** Suggested published listings, best score first (25 a page). */
+    matches(id: string, page?: number): Promise<Paginated<RequestMatch>>;
+    /** pending_review → searching. Without requests.view_all the request is also assigned to you. */
+    accept(id: string): Promise<AdminRequest>;
+    /** pending_review → rejected. `note` is required when the code is `other`; the seeker sees both. */
+    reject(id: string, input: { reasonCode: RequestRejectionCode; note?: string }): Promise<AdminRequest>;
+    /** Closes `id` (a pending duplicate) into `targetId`, an open request of the same seeker. */
+    merge(id: string, targetId: string): Promise<{ request: AdminRequest; mergedRequest: AdminRequest }>;
+    /** Assign or reassign to an active staff member who holds requests.view or requests.view_all. */
+    assign(id: string, staffId: string): Promise<AdminRequest>;
+    /** 1–20 listings; re-sending one already offered is a no-op. The note is shown to the seeker. */
+    sendOffers(id: string, input: { listingIds: string[]; note?: string }): Promise<{ offers: RequestOffer[]; request: AdminRequest }>;
+    close(id: string, input: { reason: StaffClosureReason; note?: string }): Promise<AdminRequest>;
+    /** Internal note, never shown to the seeker; allowed in any status. */
+    addNote(id: string, body: string): Promise<RequestEvent>;
+    /** Reveals the seeker's phone and writes a sensitive-access log entry with `purpose` (BR-34, SD-12). */
+    revealSeekerPhone(id: string, purpose: string): Promise<{ phone: string }>;
   };
-  pii: {
-    /** Reveals a masked phone number and writes an access-log entry (BR-34, SD-12). */
-    revealPhone(subject: { type: 'request' | 'listing_owner'; id: number }): Promise<{ phone: string }>;
+  staff: {
+    /** GET /staff (§8.1), needs staff.view. */
+    list(params?: { status?: 'active' | 'suspended' | 'invited'; search?: string; page?: number; perPage?: number }): Promise<Paginated<StaffMember>>;
   };
-  audit: { list(params: { kind: 'action' | 'access'; page?: number }): Promise<Paginated<AuditEntry>> };
+  catalog: {
+    /** Public catalog (no token): active records only, up to 500. Neighborhoods can be narrowed to a region. */
+    list(resource: PublicCatalogResource, params?: { regionId?: string }): Promise<CatalogItem[]>;
+  };
+  /** Read-only logs (§19), both need audit.view. */
+  audit: {
+    actions(params: AuditFilters & { page?: number }): Promise<Paginated<AuditLogEntry>>;
+    access(params: Omit<AuditFilters, 'event_type'> & { field?: string; page?: number }): Promise<Paginated<SensitiveAccessEntry>>;
+    exportActions(params?: AuditFilters): Promise<DownloadedFile>;
+    exportAccess(params?: Omit<AuditFilters, 'event_type'> & { field?: string }): Promise<DownloadedFile>;
+  };
 }

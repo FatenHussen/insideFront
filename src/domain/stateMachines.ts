@@ -58,27 +58,28 @@ export const LISTING_MACHINE: Machine<ListingState, ListingAction> = {
   archived: {},
 };
 
-/* ST-02 — Property request (طلب العقار) */
-export type RequestState =
-  | 'in_review' | 'rejected' | 'merged'
-  | 'active_searching' | 'active_offers_sent' | 'active_viewing'
-  | 'closed';
+/* ST-02 — Property request (طلب العقار), with the API's status names (DASHBOARD_API.md §22.0) */
+export type RequestStatus =
+  | 'pending_review' | 'searching' | 'offers_received' | 'viewing'
+  | 'closed' | 'rejected';
 
-export type RequestAction =
-  | 'accept_and_assign' | 'reject' | 'merge'
-  | 'send_offer' | 'request_viewing' | 'new_offer'
-  | 'material_edit' | 'close';
+/**
+ * What a staff member can do to a request. The seeker's own moves (asking for a viewing,
+ * editing a core criterion, which sends an accepted request back to pending_review) are
+ * not staff actions. A merged request ends `closed` with closure.reason = merged.
+ */
+export type RequestAction = 'accept' | 'reject' | 'merge' | 'assign' | 'send_offers' | 'close';
 
-const ACTIVE_COMMON = { material_edit: 'in_review', close: 'closed' } as const;
-
-export const REQUEST_MACHINE: Machine<RequestState, RequestAction> = {
-  in_review: { accept_and_assign: 'active_searching', reject: 'rejected', merge: 'merged' },
-  active_searching: { send_offer: 'active_offers_sent', ...ACTIVE_COMMON },
-  active_offers_sent: { request_viewing: 'active_viewing', send_offer: 'active_offers_sent', ...ACTIVE_COMMON },
-  active_viewing: { new_offer: 'active_offers_sent', ...ACTIVE_COMMON },
-  rejected: {},
-  merged: {},
+export const REQUEST_MACHINE: Machine<RequestStatus, RequestAction> = {
+  // The API would also close a pending request; the panel offers reject or merge there instead.
+  pending_review: { accept: 'searching', reject: 'rejected', merge: 'closed', assign: 'pending_review' },
+  searching: { send_offers: 'offers_received', assign: 'searching', close: 'closed' },
+  offers_received: { send_offers: 'offers_received', assign: 'offers_received', close: 'closed' },
+  viewing: { send_offers: 'viewing', assign: 'viewing', close: 'closed' },
   closed: {},
+  rejected: {},
 };
 
-export const isActiveRequest = (s: RequestState) => s.startsWith('active_');
+export const OPEN_REQUEST_STATUSES: readonly RequestStatus[] = ['pending_review', 'searching', 'offers_received', 'viewing'];
+export const REQUEST_STATUSES: readonly RequestStatus[] = [...OPEN_REQUEST_STATUSES, 'closed', 'rejected'];
+export const isOpenRequest = (s: RequestStatus) => OPEN_REQUEST_STATUSES.includes(s);

@@ -42,7 +42,7 @@ export function Empty({ message, description, icon, className }: { message?: str
   const { t } = useTranslation();
   return (
     <div className={cn('flex flex-col items-center justify-center gap-3 px-6 py-16 text-center', className)}>
-      <div className="relative grid size-12 place-items-center rounded-xl border border-line bg-surface text-ink-400 shadow-[var(--shadow-xs)] [&_svg]:size-5">
+      <div className="relative grid size-14 place-items-center rounded-2xl border border-line bg-surface text-ink-400 shadow-[var(--shadow-card)] [&_svg]:size-5">
         {icon ?? <Inbox />}
       </div>
       <div className="space-y-1">
