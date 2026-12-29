@@ -6,7 +6,7 @@ import { fileURLToPath, URL } from 'node:url';
 /**
  * Where `npm run dev` forwards /api. Defaults to the local Laravel server
  * (`php artisan serve --port=8001`) so a local test never writes to live data.
- * To point at another server on purpose, set VITE_PROXY_TARGET in .env.local.
+ * To point at another server on purpose, set VITE_PROXY_TARGET in .env or .env.local (both git-ignored).
  */
 const LOCAL_API = 'http://127.0.0.1:8001';
 

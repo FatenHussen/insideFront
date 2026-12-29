@@ -1,5 +1,7 @@
 node_modules
 dist
 .env
+# Per-machine overrides (e.g. VITE_PROXY_TARGET); never committed.
+*.local
 
 *.tsbuildinfo
