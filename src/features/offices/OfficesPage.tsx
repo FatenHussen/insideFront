@@ -14,12 +14,16 @@ import { PackagesTab } from './commerce/PackagesTab';
 import { SubscriptionsTab } from './commerce/SubscriptionsTab';
 import { DiscountsTab } from './commerce/DiscountsTab';
 import { PromotionsTab } from './commerce/PromotionsTab';
+import { ProfileChangesTab } from './organizations/ProfileChangesTab';
+import { RequirementsTab } from './organizations/RequirementsTab';
 
 interface OfficeTab {
-  key: 'organizations' | 'capabilities' | 'packages' | 'subscriptions' | 'discounts' | 'promotions';
+  key: 'organizations' | 'profile-changes' | 'requirements' | 'capabilities' | 'packages' | 'subscriptions' | 'discounts' | 'promotions';
   component: ComponentType;
   /** Shown when this returns true for the signed-in staff member. */
   visible: (caps: Capabilities) => boolean;
+  /** i18n key of the tab label; defaults to `nav.officesTabs.<key>`. */
+  label?: string;
   /** Delivery gate, shown as a badge on the tab. */
   phase?: 'D3';
 }
@@ -33,6 +37,11 @@ const perm = (caps: Capabilities, p: string) => caps.permissions.includes(p);
  */
 export const OFFICE_TABS: OfficeTab[] = [
   { key: 'organizations', component: OrganizationsTab, visible: (c) => has(c, 'organizations') },
+  { key: 'profile-changes', component: ProfileChangesTab, label: 'organizations.tabs.profileChanges', visible: (c) => perm(c, 'organizations.review') },
+  {
+    key: 'requirements', component: RequirementsTab, label: 'organizations.tabs.requirements',
+    visible: (c) => ['organizations.review', 'organizations.manage', 'organizations.capabilities.review'].some((p) => perm(c, p)),
+  },
   // D3 gate (`investments`): the server hides the whole investments section while it is closed.
   { key: 'capabilities', component: CapabilitiesTab, phase: 'D3', visible: (c) => c.sections.find((s) => s.key === 'investments')?.actions.review_capabilities === true },
   { key: 'packages', component: PackagesTab, visible: (c) => has(c, 'packages') && perm(c, 'packages.view') },
@@ -57,7 +66,7 @@ export function OfficesPage() {
   return (
     <>
       <PageHeader icon={Building2} title={t('nav.offices')} subtitle={t('nav.officesSubtitle')}
-        tabs={<TabLinks items={tabs.map((x) => ({ to: `/offices/${x.key}`, label: t(`nav.officesTabs.${x.key}`) }))} />}
+        tabs={<TabLinks items={tabs.map((x) => ({ to: `/offices/${x.key}`, label: t(x.label ?? `nav.officesTabs.${x.key}`) }))} />}
         meta={current.phase ? <Badge tone="ink">{current.phase}</Badge> : undefined} />
       <div key={current.key} className="flex min-h-0 flex-1 flex-col">
         <Tab />

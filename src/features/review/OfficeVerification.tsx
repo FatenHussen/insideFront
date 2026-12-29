@@ -2,9 +2,10 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, ArrowLeft, Building2, Check, CheckCircle2, ChevronLeft, FileText, FileWarning, History, Pencil, X } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Building2, Check, CheckCircle2, ChevronLeft, FileText, FileWarning, History, Lock, Pencil, X } from 'lucide-react';
 import { api } from '@/api';
 import { errorMessage } from '@/api/errors';
+import type { ClaimState, VerificationWithClaim } from '@/api/modules/moderation';
 import type { OfficeVerificationDetail, VerificationDecisionValue, VerificationStatus } from '@/domain/types';
 import { can } from '@/domain/rbac';
 import { usePermissions } from '@/features/auth/sessionStore';
@@ -13,10 +14,13 @@ import { Badge, type Tone } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Empty, ErrorState, Loading, SkeletonList } from '@/components/ui/States';
 import { ReasonDialog } from '@/components/domain/ReasonDialog';
+import { Dialog, Field } from '@/components/ui/Dialog';
+import { FormError, TextInput, errorFor } from '@/components/ui/Form';
 import { OfficeImage } from '@/components/domain/OfficeImage';
 import { fmtBytes, fmtDateTime, fmtNumber, localName } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { Age, DecidedBanner, useDecidedFlash, type Decided } from './shared';
+import { HoldBanner, useHold } from './hold';
 
 const STATUS_TONE: Record<VerificationStatus, Tone> = { pending: 'amber', approved: 'green', rejected: 'red', changes_requested: 'sky' };
 
@@ -50,8 +54,9 @@ export function VerificationsTable() {
                 <tbody className="divide-y divide-line border-b border-line">
                   {items.map((item) => {
                     const href = `/review/offices/${item.id}`;
+                    const locked = (item as VerificationWithClaim).read_only === true;
                     return (
-                      <tr key={item.id} onClick={() => navigate(href)} className="group cursor-pointer transition-colors hover:bg-ink-100/40">
+                      <tr key={item.id} onClick={() => navigate(href)} className={cn('group cursor-pointer transition-colors hover:bg-ink-100/40', locked && 'text-ink-500')}>
                         <td className={cn(CELL, 'py-3.5')}>
                           <Link to={href} onClick={(e) => e.stopPropagation()} className="font-medium text-ink-950 group-hover:underline group-hover:decoration-ink-300 group-hover:underline-offset-4">
                             {item.organization.commercial_name}
@@ -64,7 +69,13 @@ export function VerificationsTable() {
                         <td className={cn(CELL, 'num hidden py-3.5 text-ink-700 md:table-cell')}>{fmtDateTime(item.submitted_at)}</td>
                         <td className={cn(CELL, 'hidden py-3.5 text-end text-xs sm:table-cell')}><Age iso={item.submitted_at} /></td>
                         <td className={cn(CELL, 'py-3.5 text-end')}>
-                          <ChevronLeft aria-hidden className="inline size-4 text-ink-300 transition-colors group-hover:text-ink-700 ltr:rotate-180" />
+                          {locked ? (
+                            <span title={t('review.lockedByOther')} className="inline-flex items-center gap-1 whitespace-nowrap text-xs text-amber-700">
+                              <Lock className="size-3.5" aria-hidden /><span className="hidden lg:inline">{t('review.lockedByOther')}</span>
+                            </span>
+                          ) : (
+                            <ChevronLeft aria-hidden className="inline size-4 text-ink-300 transition-colors group-hover:text-ink-700 ltr:rotate-180" />
+                          )}
                         </td>
                       </tr>
                     );
@@ -78,31 +89,48 @@ export function VerificationsTable() {
   );
 }
 
-/** GET /organizations/verifications/{id} and its decision (approved / rejected / changes_requested). */
+/**
+ * GET /organizations/verifications/{id} and its decision (approved / rejected / changes_requested).
+ * Opening a pending request claims it for 15 minutes (renewed while open) and leaving releases it
+ * (§11.4.1); someone else's hold makes the page read-only. Approving an office that has no
+ * commercial registration number yet asks for it (§11.6).
+ */
 export function VerificationDetail({ id }: { id: string }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const permissions = usePermissions();
-  const [dialog, setDialog] = useState<null | 'rejected' | 'changes_requested'>(null);
+  const [dialog, setDialog] = useState<null | 'rejected' | 'changes_requested' | 'approved'>(null);
+  const [crn, setCrn] = useState('');
 
   const detail = useQuery({ queryKey: ['offices', id], queryFn: () => api.organizations.verification(id) });
   const pending = detail.data?.verification.status === 'pending';
+  const canApprove = can(permissions, 'organizations.approve');
+  const canReject = can(permissions, 'organizations.reject');
+  const hold = useHold('verification', id, pending && (canApprove || canReject),
+    api.moderation.claimVerification, api.moderation.releaseVerification);
+  const claim: Partial<ClaimState> | undefined = hold.data ?? (detail.data?.verification as Partial<ClaimState> | undefined);
+  const needsCrn = detail.data?.organization.has_commercial_registration_number === false;
 
   const decide = useMutation({
-    mutationFn: ({ decision, reason }: { decision: VerificationDecisionValue; reason?: string }) => api.organizations.decide(id, decision, reason),
+    mutationFn: ({ decision, reason, crn: number }: { decision: VerificationDecisionValue; reason?: string; crn?: string }) =>
+      api.moderation.decideVerification(id, { decision, reason, commercial_registration_number: number }),
     onSuccess: (_, { decision }) => {
+      hold.done();
       void qc.invalidateQueries({ queryKey: ['review'] });
       void qc.invalidateQueries({ queryKey: ['offices'] });
       void qc.invalidateQueries({ queryKey: ['audit'] });
       setDialog(null);
+      setCrn('');
       const flash: Decided = { labelKey: `review.officeDecided.${decision}`, reference: detail.data?.organization.commercial_name ?? '', advanced: false };
       navigate('/review/offices', { state: { decided: flash } });
     },
   });
 
-  const canApprove = can(permissions, 'organizations.approve');
-  const canReject = can(permissions, 'organizations.reject');
+  const approve = () => {
+    if (needsCrn) { decide.reset(); setDialog('approved'); } else decide.mutate({ decision: 'approved' });
+  };
+  const submitCrn = () => { if (crn.trim().length >= 2) decide.mutate({ decision: 'approved', crn: crn.trim() }); };
 
   return (
     <FitPage className="animate-fade-in">
@@ -116,10 +144,15 @@ export function VerificationDetail({ id }: { id: string }) {
       <div className="flex min-h-0 flex-1 flex-col lg:overflow-y-auto">
         {detail.isPending ? <PaneFill className="min-h-[420px]"><Loading /></PaneFill>
           : detail.isError ? <PaneFill className="min-h-[420px]"><ErrorState error={detail.error} onRetry={() => detail.refetch()} /></PaneFill>
-          : <OfficeReview detail={detail.data} />}
+          : (
+            <>
+              {pending && (canApprove || canReject) && <HoldBanner hold={hold} claim={claim} />}
+              <OfficeReview detail={detail.data} />
+            </>
+          )}
       </div>
 
-      {pending && (canApprove || canReject) && (
+      {pending && hold.held && (canApprove || canReject) && (
         <ActionBar>
           <div className="me-auto min-w-0 text-[13px]">
             {decide.isError && !dialog && (
@@ -129,15 +162,36 @@ export function VerificationDetail({ id }: { id: string }) {
           {canReject && <Button variant="danger" onClick={() => setDialog('rejected')}><X />{t('review.reject')}</Button>}
           {canReject && <Button onClick={() => setDialog('changes_requested')}><Pencil />{t('review.requestChanges')}</Button>}
           {canApprove && (
-            <Button variant="primary" loading={decide.isPending && !dialog} onClick={() => decide.mutate({ decision: 'approved' })}>
+            <Button variant="primary" title={t('moderation.verification.approveHint')} loading={decide.isPending && !dialog} onClick={approve}>
               <Check />{t('review.approveOffice')}
             </Button>
           )}
         </ActionBar>
       )}
 
+      <Dialog open={dialog === 'approved'} onClose={() => setDialog(null)} title={t('moderation.verification.crTitle')}
+        description={detail.data?.organization.commercial_name}
+        footer={(
+          <>
+            <Button size="sm" variant="ghost" onClick={() => setDialog(null)}>{t('common.cancel')}</Button>
+            <Button size="sm" variant="primary" loading={decide.isPending} disabled={crn.trim().length < 2} onClick={submitCrn}>
+              <Check />{t('review.approveOffice')}
+            </Button>
+          </>
+        )}>
+        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); submitCrn(); }}>
+          <p className="text-[13px] text-amber-800">{t('review.crMissing')}</p>
+          <Field label={t('moderation.verification.crLabel')} hint={t('moderation.verification.crHint')} error={errorFor(decide.error, 'commercial_registration_number')}>
+            <TextInput dir="ltr" autoComplete="off" spellCheck={false} maxLength={200} value={crn} onChange={(e) => setCrn(e.target.value)} />
+          </Field>
+          <p className="text-xs text-ink-500">{t('moderation.verification.approveHint')}</p>
+          <FormError error={decide.error} except={['commercial_registration_number']} />
+          <button type="submit" hidden />
+        </form>
+      </Dialog>
+
       <ReasonDialog
-        open={dialog !== null}
+        open={dialog === 'rejected' || dialog === 'changes_requested'}
         title={dialog === 'rejected' ? t('review.rejectOfficeTitle') : t('review.changesOfficeTitle')}
         hint={t('review.officeReasonHint')}
         confirmLabel={dialog === 'rejected' ? t('review.reject') : t('review.requestChanges')}
@@ -146,7 +200,7 @@ export function VerificationDetail({ id }: { id: string }) {
         error={decide.error}
         minLength={3}
         onClose={() => setDialog(null)}
-        onConfirm={({ reason }) => decide.mutate({ decision: dialog!, reason })}
+        onConfirm={({ reason }) => decide.mutate({ decision: dialog as 'rejected' | 'changes_requested', reason })}
       />
     </FitPage>
   );

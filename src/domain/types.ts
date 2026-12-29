@@ -347,7 +347,7 @@ export interface OfficeVerificationDetail {
 
 /* ---------- Property requests (FR-ADM-02, UC-37/38, §22) ---------- */
 
-export type RequestRejectionCode = 'not_serious' | 'incomplete_data' | 'out_of_coverage' | 'duplicate' | 'other';
+export type RequestRejectionCode = 'not_serious' | 'incomplete_data' | 'out_of_coverage' | 'duplicate' | 'unrealistic_budget' | 'other';
 /** Reasons staff may close with; `merged` and `account_deleted` are set by the system only. */
 export type StaffClosureReason = 'found_via_inside' | 'found_elsewhere' | 'no_longer_searching';
 export type ClosureReason = StaffClosureReason | 'merged' | 'account_deleted';

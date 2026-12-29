@@ -9,7 +9,7 @@ import { can } from '@/domain/rbac';
 import { usePermissions } from '@/features/auth/sessionStore';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { TabLinks } from '@/components/ui/Tabs';
-import { FilterBar, FilterSelect, SearchInput } from '@/components/ui/Filters';
+import { FilterBar, FilterSelect } from '@/components/ui/Filters';
 import { DataTable } from '@/components/ui/DataTable';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -21,13 +21,14 @@ import { GUTTER, Prop } from '@/components/ui/Section';
 import { MaskedPhone } from '@/components/domain/MaskedPhone';
 import { PersonName } from '@/components/domain/PersonName';
 import { AssignDialog } from '@/features/shared/AssignDialog';
-import { fmtDateTime } from '@/lib/format';
 import { cn } from '@/lib/cn';
+import { ConsentsRegister, TermsDetail, TermsIndex } from './terms/BrokerageTerms';
 
 export function InquiriesPage() {
   const splat = useParams()['*'] ?? '';
-  if (splat === 'terms') return <Terms />;
-  if (splat === 'consents') return <Consents />;
+  if (splat === 'terms') return <TermsIndex tabs={<InquiryTabs />} />;
+  if (splat.startsWith('terms/')) return <TermsDetail id={splat.slice('terms/'.length)} />;
+  if (splat === 'consents') return <ConsentsRegister tabs={<InquiryTabs />} />;
   if (splat === 'reports') return <Reports />;
   if (splat) return <InquiryDetail id={splat} />;
   return <InquiryIndex />;
@@ -35,10 +36,17 @@ export function InquiriesPage() {
 
 function tabs(t: (k: string) => string, permissions: readonly string[]) {
   return [
-    { to: '/inquiries', label: t('brokerage.tabs.inquiries') },
+    { to: '/inquiries', label: t('brokerage.tabs.inquiries'), end: true },
     ...(can(permissions, 'brokerage_terms.view') ? [{ to: '/inquiries/terms', label: t('brokerage.tabs.terms') }, { to: '/inquiries/consents', label: t('brokerage.tabs.consents') }] : []),
     ...(can(permissions, 'brokerage_reports.view') ? [{ to: '/inquiries/reports', label: t('brokerage.tabs.reports') }] : []),
   ];
+}
+
+/** The section tabs, for the brokerage-terms screens in ./terms. */
+function InquiryTabs() {
+  const { t } = useTranslation();
+  const permissions = usePermissions();
+  return <TabLinks items={tabs(t, permissions)} />;
 }
 
 function InquiryIndex() {
@@ -230,49 +238,6 @@ function CommissionForm({ inquiryId, onDone }: { inquiryId: string; onDone: () =
           <select className={inputClass} value={currency} onChange={(e) => setCurrency(e.target.value as 'SYP' | 'USD')}><option>USD</option><option>SYP</option></select>
         </Field>
       </Dialog>
-    </>
-  );
-}
-
-function Terms() {
-  const { t } = useTranslation();
-  const permissions = usePermissions();
-  const [page, setPage] = useState(1);
-  const q = useQuery({ queryKey: ['terms', page], queryFn: () => api.brokerage.terms({ page }) });
-  return (
-    <>
-      <PageHeader icon={Handshake} title={t('brokerage.tabs.terms')} tabs={<TabLinks items={tabs(t, permissions)} />} />
-      <DataTable query={q} rowKey={(r) => r.id} onPage={setPage} empty={t('ui.noResults')}
-        columns={[
-          { key: 'n', header: '#', cell: (r) => r.version_number },
-          { key: 'title', header: t('brokerage.cols.title'), cell: (r) => r.title_ar },
-          { key: 'status', header: t('ui.status'), cell: (r) => r.status },
-          { key: 'c', header: t('brokerage.consents'), cell: (r) => r.consents_count ?? '—' },
-        ]} />
-    </>
-  );
-}
-
-function Consents() {
-  const { t } = useTranslation();
-  const permissions = usePermissions();
-  const [page, setPage] = useState(1);
-  const [listing, setListing] = useState('');
-  const q = useQuery({
-    queryKey: ['consents', page, listing],
-    queryFn: () => api.brokerage.searchConsents({ page, listing_reference: listing.trim() || undefined }),
-  });
-  return (
-    <>
-      <PageHeader icon={Handshake} title={t('brokerage.tabs.consents')} tabs={<TabLinks items={tabs(t, permissions)} />} />
-      <FilterBar><SearchInput value={listing} onChange={(v) => { setListing(v); setPage(1); }} placeholder={t('brokerage.listingRef')} /></FilterBar>
-      <DataTable query={q} rowKey={(r) => r.id} onPage={setPage} empty={t('ui.noResults')}
-        columns={[
-          { key: 'owner', header: t('brokerage.owner'), cell: (r) => r.owner?.display_name ?? r.user_id },
-          { key: 'ver', header: t('brokerage.tabs.terms'), cell: (r) => r.version_number },
-          { key: 'at', header: t('brokerage.acceptedAt'), cell: (r) => fmtDateTime(r.accepted_at) },
-          { key: 'lst', header: t('brokerage.cols.listing'), cell: (r) => r.listings?.map((l) => l.reference).join(', ') || '—' },
-        ]} />
     </>
   );
 }

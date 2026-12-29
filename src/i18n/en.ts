@@ -173,11 +173,12 @@ export const en: Messages = {
       viewing: 'Viewing', closed: 'Closed', rejected: 'Rejected',
     },
     anyStatus: 'Any status', statusFilter: 'Status',
+    referenceFilter: 'Request number (exact match)', onlyUnassigned: 'Unassigned', onlyNoResponse: 'No reply',
     scopeHint: 'Without "view all requests" you only see requests assigned to you.',
     actions: { accept: 'Accept request', reject: 'Reject', merge: 'Merge', assign: 'Assign', send_offers: 'Send offers', close: 'Close request' },
     rejectionReasons: {
       not_serious: 'Not a serious request', incomplete_data: 'Incomplete details', out_of_coverage: 'Outside our coverage area',
-      duplicate: 'Duplicate request', other: 'Other reason',
+      duplicate: 'Duplicate request', unrealistic_budget: 'Budget far below prices in the area', other: 'Other reason',
     },
     closureReasons: {
       found_via_inside: 'Found a property through Inside', found_elsewhere: 'Found a property elsewhere', no_longer_searching: 'No longer searching',
@@ -230,6 +231,13 @@ export const en: Messages = {
     kinds: { action: 'Action log', access: 'Access log' }, readOnly: 'Read-only',
     cols: { at: 'Time', actor: 'Actor', event: 'Event', target: 'Subject', change: 'Change', field: 'Data', purpose: 'Purpose' },
     actorTypes: { staff_user: 'Member {{id}}', customer: 'Customer {{id}}', system: 'System' },
-    fields: { phone: 'Phone number', file: 'File' },
+    fields: { phone: 'Phone number', file: 'File', original: 'Original image' },
+    filters: {
+      event: 'Event type', eventHint: 'e.g. customer.suspended', actor: 'Actor', anyActor: 'All actors',
+      actorId: 'Actor ID (UUID)', targetType: 'Subject type', targetId: 'Subject ID (UUID)',
+      field: 'Data', from: 'From', to: 'To', clear: 'Clear filters',
+      badRange: 'The end date cannot be before the start date.', badUuid: 'Not a valid UUID, so it was not applied.',
+      exportHint: 'Export applies the same filters, up to 10,000 rows.',
+    },
   },
 };

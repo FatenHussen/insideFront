@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Navigate, useNavigate, useParams } from 'react-router-dom';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Sparkles } from 'lucide-react';
@@ -21,11 +21,17 @@ import { PersonName } from '@/components/domain/PersonName';
 import { AssignDialog } from '@/features/shared/AssignDialog';
 import { fmtDateTime } from '@/lib/format';
 import { cn } from '@/lib/cn';
+import { ServiceTypes } from './ServiceTypes';
+
+const viewsQueue = (permissions: readonly string[]) => can(permissions, 'service_requests.view') || can(permissions, 'service_requests.view_all');
 
 export function ServicesPage() {
   const splat = useParams()['*'] ?? '';
+  const permissions = usePermissions();
   if (splat === 'catalog') return <Catalog />;
   if (splat) return <ServiceDetail id={splat} />;
+  // A catalog manager without the queue permissions lands on the service types.
+  if (!viewsQueue(permissions) && can(permissions, 'service_catalog.manage')) return <Navigate to="/services/catalog" replace />;
   return <Queue />;
 }
 
@@ -111,19 +117,12 @@ function ServiceDetail({ id }: { id: string }) {
 }
 
 function Catalog() {
-  const { t, i18n } = useTranslation();
-  const q = useQuery({ queryKey: ['services', 'types'], queryFn: api.services.types });
+  const { t } = useTranslation();
+  const permissions = usePermissions();
   return (
-    <>
-      <PageHeader icon={Sparkles} title={t('services.tabs.catalog')}
-        tabs={<TabLinks items={[{ to: '/services', label: t('services.tabs.queue') }, { to: '/services/catalog', label: t('services.tabs.catalog') }]} />} />
-      <DataTable query={{ ...q, data: q.data }} rowKey={(r) => r.id} empty={t('ui.noResults')}
-        columns={[
-          { key: 'code', header: t('services.cols.code'), cell: (r) => r.code },
-          { key: 'name', header: t('services.cols.type'), cell: (r) => i18n.language === 'en' ? r.name_en : r.name_ar },
-          { key: 'price', header: t('services.cols.price'), cell: (r) => r.price ? `${r.price.amount} ${r.price.currency}` : '—' },
-          { key: 'active', header: t('ui.status'), cell: (r) => r.is_active ? t('ui.active') : t('ui.inactive') },
-        ]} />
-    </>
+    <ServiceTypes tabs={<TabLinks items={[
+      ...(viewsQueue(permissions) ? [{ to: '/services', label: t('services.tabs.queue'), end: true }] : []),
+      { to: '/services/catalog', label: t('services.tabs.catalog') },
+    ]} />} />
   );
 }

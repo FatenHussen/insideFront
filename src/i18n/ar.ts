@@ -172,12 +172,13 @@ export const ar = {
       viewing: 'معاينة', closed: 'مغلق', rejected: 'مرفوض',
     },
     anyStatus: 'كل الحالات', statusFilter: 'الحالة',
+    referenceFilter: 'رقم الطلب (مطابقة تامة)', onlyUnassigned: 'غير المسندة', onlyNoResponse: 'بلا رد',
     scopeHint: 'دون صلاحية «عرض كل الطلبات» تظهر لك الطلبات المسندة إليك فقط.',
     actions: { accept: 'قبول الطلب', reject: 'رفض', merge: 'دمج', assign: 'إسناد', send_offers: 'إرسال عروض', close: 'إغلاق الطلب' },
     // The seeker sees these exact texts (DASHBOARD_DESIGN_ALIGNMENT.md §7).
     rejectionReasons: {
       not_serious: 'طلب غير جاد', incomplete_data: 'بيانات ناقصة', out_of_coverage: 'خارج النطاق الجغرافي',
-      duplicate: 'طلب مكرر', other: 'سبب آخر',
+      duplicate: 'طلب مكرر', unrealistic_budget: 'الميزانية أقل بكثير من أسعار المنطقة', other: 'سبب آخر',
     },
     closureReasons: {
       found_via_inside: 'وجد عقارًا عبر Inside', found_elsewhere: 'وجد عقارًا من مكان آخر', no_longer_searching: 'لم يعد يبحث',
@@ -230,7 +231,14 @@ export const ar = {
     kinds: { action: 'سجل الإجراءات', access: 'سجل الاطلاع' }, readOnly: 'للقراءة فقط',
     cols: { at: 'الوقت', actor: 'المنفّذ', event: 'الحدث', target: 'العنصر', change: 'التغيير', field: 'البيان', purpose: 'الغرض' },
     actorTypes: { staff_user: 'عضو {{id}}', customer: 'عميل {{id}}', system: 'النظام' },
-    fields: { phone: 'رقم الهاتف', file: 'ملف' },
+    fields: { phone: 'رقم الهاتف', file: 'ملف', original: 'الصورة الأصلية' },
+    filters: {
+      event: 'نوع الحدث', eventHint: 'مثل customer.suspended', actor: 'المنفّذ', anyActor: 'كل المنفّذين',
+      actorId: 'معرّف المنفّذ (UUID)', targetType: 'نوع العنصر', targetId: 'معرّف العنصر (UUID)',
+      field: 'البيان', from: 'من تاريخ', to: 'إلى تاريخ', clear: 'مسح الفلاتر',
+      badRange: 'تاريخ النهاية يجب ألا يسبق تاريخ البداية.', badUuid: 'المعرّف ليس UUID صالحًا، فلم يُطبَّق.',
+      exportHint: 'التصدير يطبّق الفلاتر نفسها، وحدّه 10,000 صف.',
+    },
   },
 } as const;
 

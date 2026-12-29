@@ -44,7 +44,7 @@ const ACTION_PERMISSION: Record<RequestAction, Permission> = {
   accept: 'requests.accept', reject: 'requests.reject', merge: 'requests.merge', assign: 'requests.assign',
   send_offers: 'offers.send', close: 'offers.send',
 };
-const REJECTION_CODES: RequestRejectionCode[] = ['not_serious', 'incomplete_data', 'out_of_coverage', 'duplicate', 'other'];
+const REJECTION_CODES: RequestRejectionCode[] = ['not_serious', 'incomplete_data', 'out_of_coverage', 'duplicate', 'unrealistic_budget', 'other'];
 const CLOSURE_REASONS: StaffClosureReason[] = ['found_via_inside', 'found_elsewhere', 'no_longer_searching'];
 const MAX_OFFERS = 20;
 
@@ -58,6 +58,11 @@ export function RequestsPage() {
   const scopes: Scope[] = seesAll ? ['inbox', 'mine', 'all'] : ['inbox', 'mine'];
   if (!scope || !scopes.includes(scope)) return <Navigate to="/requests/inbox" replace />;
   const status = scope === 'inbox' ? 'pending_review' : parseStatus(search.get('status'));
+  const filters: ListFilters = {
+    reference: search.get('ref')?.trim().toUpperCase() || undefined,
+    unassigned: search.get('unassigned') === '1' ? true : undefined,
+    noResponse: search.get('noreply') === '1' ? true : undefined,
+  };
 
   return (
     <FitPage>
@@ -67,7 +72,8 @@ export function RequestsPage() {
         <div className={cn('min-h-0 border-line bg-surface lg:overflow-y-auto lg:border-e', id && 'hidden lg:block')}>
           {!seesAll && <Banner tone="sky" icon={<Info />} compact>{t('requests.scopeHint')}</Banner>}
           {/* Keyed so the page number resets when the tab or the status filter changes. */}
-          <RequestList key={`${scope}:${status ?? ''}`} scope={scope} status={status} selectedId={id} />
+          <RequestList key={`${scope}:${status ?? ''}:${filters.reference ?? ''}:${filters.unassigned ?? ''}:${filters.noResponse ?? ''}`}
+            scope={scope} status={status} filters={filters} selectedId={id} />
         </div>
         <div className={cn('min-h-0 min-w-0 flex-col lg:flex lg:overflow-y-auto', id ? 'flex' : 'hidden')}>
           {id ? <RequestDetailPane key={id} id={id} scope={scope} /> : (
@@ -107,16 +113,39 @@ function useBudget() {
 
 /* ------------------------------------------------------------------ List */
 
-function RequestList({ scope, status, selectedId }: { scope: Scope; status?: RequestStatus; selectedId?: string }) {
+type ListFilters = { reference?: string; unassigned?: true; noResponse?: true };
+
+function FilterChip({ active, onClick, children }: { active: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button type="button" aria-pressed={active} onClick={onClick}
+      className={cn('inline-flex h-7 items-center gap-1 rounded-full border px-2.5 text-xs font-medium transition-colors',
+        active ? 'border-brand-600 bg-brand-50 text-brand-700' : 'border-line-strong bg-surface text-ink-600 hover:bg-ink-50')}>
+      {children}
+    </button>
+  );
+}
+
+function RequestList({ scope, status, filters, selectedId }: { scope: Scope; status?: RequestStatus; filters: ListFilters; selectedId?: string }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
   const [, setSearch] = useSearchParams();
   const me = useCurrentUser();
   const [page, setPage] = useState(1);
+  const [ref, setRef] = useState(filters.reference ?? '');
+  /** Changes one query-string filter and keeps the others. */
+  const setParam = (key: string, value: string | undefined) => setSearch((prev) => {
+    const next = new URLSearchParams(prev);
+    if (value) next.set(key, value); else next.delete(key);
+    return next;
+  }, { replace: true });
   const q = useQuery({
-    queryKey: ['requests', 'list', scope, status ?? 'any', page],
-    queryFn: () => api.requests.list({ status, assignedStaffId: scope === 'mine' ? me?.id : undefined, page }),
+    queryKey: ['requests', 'list', scope, status ?? 'any', filters, page],
+    queryFn: () => api.requests.list({
+      status, assignedStaffId: scope === 'mine' ? me?.id : undefined,
+      unassigned: scope === 'mine' ? undefined : filters.unassigned,
+      reference: filters.reference, noResponse: filters.noResponse, page,
+    }),
     placeholderData: keepPreviousData,
   });
   const names = useCatalogNames(q.data?.data.map((r) => r.criteria.region_id));
@@ -128,7 +157,7 @@ function RequestList({ scope, status, selectedId }: { scope: Scope; status?: Req
       <PaneToolbar>
         {scope === 'inbox' ? <span className="font-medium text-ink-700">{t('requests.scopes.inbox')}</span> : (
           <select aria-label={t('requests.statusFilter')} value={status ?? ''}
-            onChange={(e) => setSearch(e.target.value ? { status: e.target.value } : {}, { replace: true })}
+            onChange={(e) => setParam('status', e.target.value || undefined)}
             className="h-7 rounded-md border border-line-strong bg-surface px-2 text-xs font-medium text-ink-800 focus:border-brand-600 focus:outline-none">
             <option value="">{t('requests.anyStatus')}</option>
             {REQUEST_STATUSES.map((s) => <option key={s} value={s}>{t(`requests.statuses.${s}`)}</option>)}
@@ -139,6 +168,22 @@ function RequestList({ scope, status, selectedId }: { scope: Scope; status?: Req
           {q.data && <Pager meta={q.data.meta} onChange={setPage} disabled={q.isFetching} />}
         </span>
       </PaneToolbar>
+      <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2">
+        <form className="min-w-32 flex-1" onSubmit={(e) => { e.preventDefault(); setParam('ref', ref.trim() || undefined); }}>
+          <input type="search" dir="ltr" value={ref} maxLength={32} aria-label={t('requests.referenceFilter')}
+            placeholder={t('requests.referenceFilter')}
+            onChange={(e) => { setRef(e.target.value); if (!e.target.value) setParam('ref', undefined); }}
+            className="h-7 w-full rounded-md border border-line-strong bg-surface px-2 text-xs text-ink-800 placeholder:text-ink-400 focus:border-brand-600 focus:outline-none" />
+        </form>
+        {scope !== 'mine' && (
+          <FilterChip active={!!filters.unassigned} onClick={() => setParam('unassigned', filters.unassigned ? undefined : '1')}>
+            {t('requests.onlyUnassigned')}
+          </FilterChip>
+        )}
+        <FilterChip active={!!filters.noResponse} onClick={() => setParam('noreply', filters.noResponse ? undefined : '1')}>
+          <BellOff className="size-3" aria-hidden />{t('requests.onlyNoResponse')}
+        </FilterChip>
+      </div>
       {q.isPending ? <SkeletonList rows={7} /> : q.isError ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> :
         !q.data.data.length ? <Empty icon={<Inbox />} className="min-h-80" /> : (
           <ul className={cn('divide-y divide-line border-b border-line', q.isPlaceholderData && 'opacity-60')}>

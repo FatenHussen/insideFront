@@ -48,6 +48,9 @@ function fail(status: number, code: string, details: Record<string, string[]> = 
   throw ApiError.fromBody(status, { error: { code, message, details } });
 }
 
+/** `from`/`to` are YYYY-MM-DD and `to` covers its whole day (§19.1). */
+const inDays = (at: string, from?: string, to?: string) => (!from || at.slice(0, 10) >= from) && (!to || at.slice(0, 10) <= to);
+
 const randomToken = () => Array.from(crypto.getRandomValues(new Uint8Array(20)), (b) => b.toString(16).padStart(2, '0')).join('');
 
 function staffById(id: string | undefined): StaffProfile | undefined {
@@ -369,7 +372,7 @@ export const mockClient: ApiClient = {
   },
 
   requests: {
-    async list({ status, assignedStaffId, unassigned, page }) {
+    async list({ status, assignedStaffId, unassigned, reference, noResponse, page }) {
       const staff = currentStaff();
       if (!can(staff.permissions, 'requests.view') && !seesAllRequests(staff)) fail(403, 'FORBIDDEN');
       await delay();
@@ -377,7 +380,9 @@ export const mockClient: ApiClient = {
         .filter(({ request: r }) => seesAllRequests(staff) || r.assigned_staff?.id === staff.id)
         .filter(({ request: r }) => (!status || r.status === status)
           && (!assignedStaffId || r.assigned_staff?.id === assignedStaffId)
-          && (!unassigned || !r.assigned_staff))
+          && (!unassigned || !r.assigned_staff)
+          && (!reference || r.reference === reference)
+          && (noResponse === undefined || r.no_response === noResponse))
         .sort((a, b) => b.request.created_at.localeCompare(a.request.created_at))
         .map((r) => ({ ...r.request, offers_count: r.offers.length }));
       return paginate(rows, page, 25);
@@ -550,17 +555,19 @@ export const mockClient: ApiClient = {
   },
 
   audit: {
-    async actions({ page, event_type, actor_id, target_type, target_id }) {
+    async actions({ page, event_type, actor_id, target_type, target_id, from, to }) {
       authorize('audit.view');
+      if (from && to && to < from) fail(422, 'VALIDATION_ERROR', { to: ['The to must be a date after or equal to from.'] });
       await delay();
       return paginate(db.auditLogs.filter((e) => (!event_type || e.event_type === event_type) && (!actor_id || e.actor_id === actor_id)
-        && (!target_type || e.target_type === target_type) && (!target_id || e.target_id === target_id)), page, 25);
+        && (!target_type || e.target_type === target_type) && (!target_id || e.target_id === target_id) && inDays(e.occurred_at, from, to)), page, 25);
     },
-    async access({ page, actor_id, target_type, target_id, field }) {
+    async access({ page, actor_id, target_type, target_id, field, from, to }) {
       authorize('audit.view');
+      if (from && to && to < from) fail(422, 'VALIDATION_ERROR', { to: ['The to must be a date after or equal to from.'] });
       await delay();
       return paginate(db.accessLogs.filter((e) => (!actor_id || e.actor_id === actor_id) && (!target_type || e.target_type === target_type)
-        && (!target_id || e.target_id === target_id) && (!field || e.field === field)), page, 25);
+        && (!target_id || e.target_id === target_id) && (!field || e.field === field) && inDays(e.occurred_at, from, to)), page, 25);
     },
     async exportActions() {
       authorize('audit.view');

@@ -146,8 +146,9 @@ export const httpClient: ApiClient = {
     image: blobAt,
   },
   requests: {
-    list: async ({ status, assignedStaffId, unassigned, page }) => toPage(await request<PageA<AdminRequest>>('GET', `/requests${qs({
-      status, assigned_staff_id: assignedStaffId, unassigned: unassigned ? 1 : undefined, page,
+    list: async ({ status, assignedStaffId, unassigned, reference, noResponse, page }) => toPage(await request<PageA<AdminRequest>>('GET', `/requests${qs({
+      status, assigned_staff_id: assignedStaffId, unassigned: unassigned ? 1 : undefined, reference,
+      no_response: noResponse === undefined ? undefined : noResponse ? 1 : 0, page,
     })}`)),
     get: (id) => request<RequestDetail>('GET', `/requests/${id}`),
     matches: async (id, page) => toPage(await request<PageA<RequestMatch>>('GET', `/requests/${id}/matches${qs({ page })}`)),

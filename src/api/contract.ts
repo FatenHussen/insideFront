@@ -18,6 +18,10 @@ export interface RequestListParams {
   status?: RequestStatus;
   assignedStaffId?: string;
   unassigned?: boolean;
+  /** Exact reference, e.g. REQ-261205-7KQ2XM. */
+  reference?: string;
+  /** true: only requests flagged "no reply"; false: only unflagged ones. */
+  noResponse?: boolean;
   page?: number;
 }
 

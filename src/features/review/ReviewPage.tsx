@@ -21,6 +21,7 @@ import { fmtDateTime, fmtMoney, fmtNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { DuplicatesTable, ReportsTable } from './OtherQueues';
 import { VerificationDetail, VerificationsTable } from './OfficeVerification';
+import { RejectionReasons } from './Reasons';
 import {
   Age, DecidedBanner, IconButton, Kbd, MOD, QUEUES, QUEUE_PERMISSION, Shortcut, shortId, useDecidedFlash, useShortcuts, type Decided,
 } from './shared';
@@ -30,24 +31,39 @@ const isTaskQueue = (q: ReviewQueue): q is TaskQueue => q === 'new' || q === 'ed
 /**
  * FR-ADM-01 review queues. New and edited listings are review tasks (GET /reviews):
  * opening one claims it (POST /reviews/{task}/claim), leaving releases it, and the
- * decision carries the claim token. Duplicates and reports are read-only lists here;
- * office verification has its own detail screen.
+ * decision carries the claim token. Duplicates and reports open in a dialog that claims
+ * them the same way; office verification has its own detail screen; /review/reasons
+ * manages the rejection reasons.
  */
 export function ReviewPage() {
-  const { queue, id } = useParams<{ queue: ReviewQueue; id?: string }>();
+  const { queue: param, id } = useParams<{ queue?: string; id?: string }>();
   const { t } = useTranslation();
   const permissions = usePermissions();
   const visible = QUEUES.filter((q) => can(permissions, QUEUE_PERMISSION[q]));
   const counts = useQuery({ queryKey: ['review', 'counts'], queryFn: api.review.summary, enabled: can(permissions, 'listings.review') });
+  // The rejection-reason list is readable by every reviewer; managing it needs rejection_reasons.manage.
+  const showReasons = can(permissions, 'listings.review') || can(permissions, 'rejection_reasons.manage');
+  const tabs = [
+    ...visible.map((q) => ({ to: `/review/${q}`, label: t(`review.queues.${q}`), count: counts.data?.[q] })),
+    ...(showReasons ? [{ to: '/review/reasons', label: t('moderation.review.reasonsTab') }] : []),
+  ];
 
-  if (!queue || !visible.includes(queue)) return <Navigate to={`/review/${visible[0] ?? 'new'}`} replace />;
+  if (param === 'reasons' && showReasons && !id) {
+    return (
+      <>
+        <PageHeader icon={ClipboardCheck} title={t('moderation.review.reasons.title')} subtitle={t('moderation.review.reasons.subtitle')} tabs={<TabLinks items={tabs} />} />
+        <RejectionReasons />
+      </>
+    );
+  }
+  const queue = visible.find((q) => q === param);
+  if (!queue) return <Navigate to={visible[0] ? `/review/${visible[0]}` : showReasons ? '/review/reasons' : '/'} replace />;
   if (id && isTaskQueue(queue)) return <TaskDetail key={id} queue={queue} id={id} />;
   if (id && queue === 'offices') return <VerificationDetail key={id} id={id} />;
 
   return (
     <>
-      <PageHeader icon={ClipboardCheck} title={t('review.title')} subtitle={t('review.subtitle')}
-        tabs={<TabLinks items={visible.map((q) => ({ to: `/review/${q}`, label: t(`review.queues.${q}`), count: counts.data?.[q] }))} />} />
+      <PageHeader icon={ClipboardCheck} title={t('review.title')} subtitle={t('review.subtitle')} tabs={<TabLinks items={tabs} />} />
       {isTaskQueue(queue) ? <TaskTable key={queue} queue={queue} />
         : queue === 'offices' ? <VerificationsTable />
         : queue === 'reported' ? <ReportsTable />
