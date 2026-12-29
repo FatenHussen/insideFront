@@ -198,7 +198,18 @@ export const settingsHttp: SettingsApi = {
   catalog: (resource, params) => list(`/catalog/${resource}`, params),
   createCatalog: async (resource, input) => (await post<{ item: CatalogRecord }>(`/catalog/${resource}`, input)).item,
   updateCatalog: async (resource, id, input) => (await patch<{ item: CatalogRecord }>(`/catalog/${resource}/${id}`, input)).item,
-  propertyTypeSchema: (id) => publicGet(`/catalog/property-types/${id}/attributes`),
+  /**
+   * Staff read of the mapping (§12.4), inactive attributes and options included. A server that predates
+   * that route answers GET with 405 (only PUT exists there); fall back to the public form schema then.
+   */
+  propertyTypeSchema: async (id) => {
+    try {
+      return await get<PropertyTypeSchema>(`/catalog/property-types/${id}/attributes`);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 405) return publicGet<PropertyTypeSchema>(`/catalog/property-types/${id}/attributes`);
+      throw e;
+    }
+  },
   mapPropertyTypeAttribute: (id, input) => put(`/catalog/property-types/${id}/attributes`, input),
   authentication: () => get('/settings/authentication'),
   updateAuthentication: (input) => patch('/settings/authentication', input),

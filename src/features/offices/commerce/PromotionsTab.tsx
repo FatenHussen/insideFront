@@ -16,6 +16,7 @@ import { errorFor, FormError, FormGrid, Select, TextArea, TextInput } from '@/co
 import { fmtDateTime } from '@/lib/format';
 import { isoDay } from '../shared/forms';
 import { ListingPicker, OrganizationPicker, type PickedTarget } from '../shared/Pickers';
+import { ListingCell, OrganizationCell } from './SummaryCells';
 
 const STATUSES = ['active', 'scheduled', 'ended', 'cancelled'] as const;
 const STATUS_TONE: Record<Promotion['status'], Tone> = { active: 'green', scheduled: 'sky', ended: 'neutral', cancelled: 'red' };
@@ -51,7 +52,8 @@ export function PromotionsTab() {
         columns={[
           {
             key: 'target', header: t('commerce.cols.target'), cell: (r) => (
-              <>{t(`commerce.promotions.targetTypes.${r.target_type}`)} · <bdi dir="ltr" title={r.target_id} className="font-mono text-[12.5px]">{r.target_id.slice(0, 8)}</bdi></>
+              <span className="flex flex-wrap items-center gap-1.5">{t(`commerce.promotions.targetTypes.${r.target_type}`)} ·{' '}
+                {r.target_type === 'listing' ? <ListingCell id={r.target_id} listing={r.listing} /> : <OrganizationCell id={r.target_id} organization={r.organization} />}</span>
             ),
           },
           { key: 'place', header: t('commerce.placement'), cell: (r) => t(`commerce.promotions.placements.${r.placement}`, { defaultValue: r.placement }) },

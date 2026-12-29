@@ -133,6 +133,8 @@ export const ar = {
     scheduleInPast: 'اختر موعداً بعد الآن.',
     cancelTitle: 'إلغاء الحملة',
     cancelHint: 'لن تُرسل هذه الحملة، ولا يمكن التراجع عن الإلغاء.',
+    deleteTitle: 'حذف الحملة',
+    deleteHint: 'تُحذف الحملة نهائياً من القائمة. يبقى الحذف مسجّلاً في سجل التدقيق.',
     stats: { recipients: 'المحدَّدون', delivered: 'وصلت إلى', skipped: 'تُخطّوا', opened: 'قرؤوها' },
     scheduledAt: 'موعد الإرسال',
     sentAt: 'أُرسلت في',
@@ -276,6 +278,8 @@ export const en: typeof ar = {
     scheduleInPast: 'Choose a time after now.',
     cancelTitle: 'Cancel campaign',
     cancelHint: 'This campaign will not be sent. Cancelling cannot be undone.',
+    deleteTitle: 'Delete campaign',
+    deleteHint: 'The campaign is removed from the list for good. The deletion stays in the audit log.',
     stats: { recipients: 'Targeted', delivered: 'Delivered', skipped: 'Skipped', opened: 'Opened' },
     scheduledAt: 'Send time',
     sentAt: 'Sent at',
@@ -289,9 +293,11 @@ export const errorsAr: Record<string, string> = {
   LEGAL_PAGE_PUBLISHED: 'هذه النسخة منشورة ولا يمكن تغييرها. أنشئ نسخة جديدة.',
   CAMPAIGN_NOT_DRAFT: 'لم تعد هذه الحملة مسودة، فلا يمكن تعديلها أو إرسالها.',
   CAMPAIGN_NOT_CANCELLABLE: 'لا يمكن إلغاء حملة قيد الإرسال أو أُرسلت أو أُلغيت.',
+  CAMPAIGN_NOT_DELETABLE: 'يمكن حذف المسودة أو الحملة الملغاة قبل الإرسال فقط. هذه الحملة بدأ إرسالها أو أُرسلت.',
 };
 export const errorsEn: Record<string, string> = {
   LEGAL_PAGE_PUBLISHED: 'This version is published and cannot be changed. Create a new version.',
   CAMPAIGN_NOT_DRAFT: 'This campaign is no longer a draft, so it cannot be edited or sent.',
   CAMPAIGN_NOT_CANCELLABLE: 'A campaign that is sending, sent or cancelled cannot be cancelled.',
+  CAMPAIGN_NOT_DELETABLE: 'Only a draft, or a campaign cancelled before sending, can be deleted. This one has started sending or was sent.',
 };

@@ -13,6 +13,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Dialog, Field } from '@/components/ui/Dialog';
 import { errorFor, FormError, FormGrid, Select, TextArea, TextInput } from '@/components/ui/Form';
 import { fmtAmount, fmtDateTime } from '@/lib/format';
+import { OrganizationCell } from './SummaryCells';
 import { isoDay } from '../shared/forms';
 import { OrganizationPicker, PackageVersionSelect, usePackageCatalog, versionLabel, type PickedTarget } from '../shared/Pickers';
 
@@ -39,7 +40,7 @@ export function DiscountsTab() {
       <DataTable query={q} rowKey={(r) => r.id} onPage={setPage} empty={t('ui.noResults')}
         toolbarEnd={canCreate && <Button size="sm" variant="primary" onClick={() => setCreating(true)}><Plus />{t('commerce.discounts.create')}</Button>}
         columns={[
-          { key: 'org', header: t('commerce.cols.organization'), cell: (r) => <bdi dir="ltr" title={r.organization_id} className="font-mono text-[12.5px] text-ink-700">{r.organization_id.slice(0, 8)}</bdi> },
+          { key: 'org', header: t('commerce.cols.organization'), cell: (r) => <OrganizationCell id={r.organization_id} organization={r.organization} /> },
           { key: 'version', header: t('commerce.cols.package'), cell: (r) => { const o = catalog.find(r.package_version_id); return o ? versionLabel(o) : <bdi dir="ltr" className="font-mono text-[12.5px]">{r.package_version_id.slice(0, 8)}</bdi>; } },
           { key: 'type', header: t('commerce.discountType'), cell: (r) => <span className="num">{value(r)}</span> },
           { key: 'uses', header: t('commerce.uses'), cell: (r) => <span className="num">{r.used_count}/{r.max_uses}</span> },

@@ -2,10 +2,10 @@ import { useId, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { BellRing, Loader2, Plus, Send, Users } from 'lucide-react';
+import { BellRing, Loader2, Plus, Send, Trash2, Users } from 'lucide-react';
 import { api, ApiError } from '@/api';
 import {
-  AUDIENCE_ACCOUNT_TYPES, AUDIENCE_LANGUAGES, AUDIENCE_LIMITS, CAMPAIGN_CATEGORIES, CAMPAIGN_SCREENS, CAMPAIGN_STATUSES,
+  AUDIENCE_ACCOUNT_TYPES, AUDIENCE_LANGUAGES, AUDIENCE_LIMITS, CAMPAIGN_CATEGORIES, CAMPAIGN_SCREENS, CAMPAIGN_STATUSES, campaignDeletable,
   type Campaign, type CampaignAudience, type CampaignCategory, type CampaignScreen, type CampaignStatus,
 } from '@/api/modules/content';
 import type { CatalogItem, PublicCatalogResource } from '@/domain/types';
@@ -79,11 +79,20 @@ export function CampaignDetail({ id }: { id: string }) {
   const qc = useQueryClient();
   const permissions = usePermissions();
   const q = useQuery({ queryKey: [...QUERY_KEY, id], queryFn: () => api.content.campaign(id) });
-  const [dialog, setDialog] = useState<'edit' | 'send' | 'cancel' | null>(null);
+  const navigate = useNavigate();
+  const [dialog, setDialog] = useState<'edit' | 'send' | 'cancel' | 'delete' | null>(null);
   const close = () => setDialog(null);
   const cancel = useMutation({
     mutationFn: () => api.content.cancelCampaign(id),
     onSuccess: (next) => { qc.setQueryData([...QUERY_KEY, id], next); void qc.invalidateQueries({ queryKey: QUERY_KEY }); close(); },
+  });
+  const remove = useMutation({
+    mutationFn: () => api.content.deleteCampaign(id),
+    onSuccess: () => {
+      qc.removeQueries({ queryKey: [...QUERY_KEY, id] });
+      void qc.invalidateQueries({ queryKey: QUERY_KEY });
+      navigate('/content/campaigns', { replace: true });
+    },
   });
   if (q.isPending) return <Loading />;
   if (q.isError) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
@@ -101,6 +110,9 @@ export function CampaignDetail({ id }: { id: string }) {
           <>
             {(draft || row.status === 'scheduled') && canManage && (
               <Button size="sm" variant="danger" onClick={() => setDialog('cancel')}>{t('content.cancel')}</Button>
+            )}
+            {campaignDeletable(row) && canManage && (
+              <Button size="sm" variant="ghost" onClick={() => setDialog('delete')}><Trash2 />{t('ui.delete')}</Button>
             )}
             {draft && canManage && <Button size="sm" onClick={() => setDialog('edit')}>{t('ui.edit')}</Button>}
             {draft && canSend && <Button size="sm" variant="primary" onClick={() => setDialog('send')}><Send />{t('content.send')}</Button>}
@@ -153,6 +165,9 @@ export function CampaignDetail({ id }: { id: string }) {
       <ConfirmDialog open={dialog === 'cancel'} onClose={close} danger title={t('content.campaigns.cancelTitle')}
         description={t('content.campaigns.cancelHint')} confirmLabel={t('content.cancel')}
         loading={cancel.isPending} error={cancel.error} onConfirm={() => cancel.mutate()} />
+      <ConfirmDialog open={dialog === 'delete'} onClose={close} danger title={t('content.campaigns.deleteTitle')}
+        description={t('content.campaigns.deleteHint')} confirmLabel={t('ui.delete')}
+        loading={remove.isPending} error={remove.error} onConfirm={() => remove.mutate()} />
     </>
   );
 }

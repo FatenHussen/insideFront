@@ -179,6 +179,10 @@ export interface CampaignDeepLink {
   target_id?: string | null;
 }
 
+/** A draft, or a campaign cancelled before any sending began (no sent_at, no recipients). */
+export const campaignDeletable = (c: Pick<Campaign, 'status' | 'sent_at' | 'statistics'>) =>
+  c.status === 'draft' || (c.status === 'cancelled' && !c.sent_at && !c.statistics?.recipients);
+
 export interface Campaign {
   id: string;
   category: CampaignCategory;
@@ -234,6 +238,8 @@ export interface ContentApi {
   previewCampaign(input: { category: CampaignCategory; audience: CampaignAudience }): Promise<{ recipients_count: number }>;
   sendCampaign(id: string, scheduled_at?: string | null): Promise<Campaign>;
   cancelCampaign(id: string): Promise<Campaign>;
+  /** Draft, or cancelled before sending; otherwise 409 CAMPAIGN_NOT_DELETABLE. */
+  deleteCampaign(id: string): Promise<void>;
 }
 
 const missing = (): never => fail(404, 'NOT_FOUND');
@@ -267,6 +273,7 @@ export const contentHttp: ContentApi = {
   previewCampaign: (input) => post('/campaigns/preview', input),
   sendCampaign: async (id, scheduled_at) => (await post<{ campaign: Campaign }>(`/campaigns/${id}/send`, scheduled_at ? { scheduled_at } : {})).campaign,
   cancelCampaign: async (id) => (await post<{ campaign: Campaign }>(`/campaigns/${id}/cancel`)).campaign,
+  deleteCampaign: async (id) => { await del(`/campaigns/${id}`); },
 };
 
 /* ---------- Mock: a few seeded rows and in-memory changes, with the API's main errors ---------- */
@@ -687,5 +694,12 @@ export const contentMock: ContentApi = {
     if (row.status !== 'draft' && row.status !== 'scheduled') fail(409, 'CAMPAIGN_NOT_CANCELLABLE');
     Object.assign(row, { status: 'cancelled', cancelled_at: now() });
     return structuredClone(row);
+  },
+  deleteCampaign: async (id) => {
+    authorize('campaigns.manage');
+    await delay();
+    const row = find(mockCampaigns, id);
+    if (!campaignDeletable(row)) fail(409, 'CAMPAIGN_NOT_DELETABLE');
+    mockCampaigns.splice(mockCampaigns.indexOf(row), 1);
   },
 };

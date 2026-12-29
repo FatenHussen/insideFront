@@ -47,8 +47,8 @@ function limitsLabel(o: AttributeOverrides | null | undefined): string {
 }
 
 /**
- * The attributes of one property type (§12.4). The mapping is read from the public form schema,
- * which lists active attributes only; saving upserts one attribute's mapping.
+ * The attributes of one property type (§12.4), read from the staff route (inactive ones included;
+ * older servers fall back to the public form schema). Saving upserts one attribute's mapping.
  */
 export function AttributeMappingDialog({ type, canManage, onClose }: { type: CatalogRecord; canManage: boolean; onClose: () => void }) {
   const { t, i18n } = useTranslation();

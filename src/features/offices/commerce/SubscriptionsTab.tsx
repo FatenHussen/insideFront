@@ -18,6 +18,7 @@ import { Empty, ErrorState, Loading } from '@/components/ui/States';
 import { Banner, GUTTER, Prop, SectionHeader } from '@/components/ui/Section';
 import { GatedNotice, isGated } from '@/features/shared/GatedNotice';
 import { fmtAmount, fmtDateTime } from '@/lib/format';
+import { OrganizationCell } from './SummaryCells';
 import { cn } from '@/lib/cn';
 import { OrganizationPicker, PackageVersionSelect, type PickedTarget } from '../shared/Pickers';
 
@@ -60,7 +61,7 @@ function SubscriptionIndex() {
       <DataTable query={q} rowKey={(r) => r.id} onPage={setPage} onRowClick={(r) => navigate(`/offices/subscriptions/${r.id}`)} empty={t('ui.noResults')}
         toolbarEnd={canActivate && <Button size="sm" variant="primary" onClick={() => setActivating(true)}><Plus />{t('commerce.subscriptions.activate')}</Button>}
         columns={[
-          { key: 'org', header: t('commerce.cols.organization'), cell: (r) => <bdi dir="ltr" title={r.organization_id} className="font-mono text-[12.5px] text-ink-700">{r.organization_id.slice(0, 8)}</bdi> },
+          { key: 'org', header: t('commerce.cols.organization'), cell: (r) => <OrganizationCell id={r.organization_id} organization={r.organization} /> },
           { key: 'pkg', header: t('commerce.cols.package'), cell: (r) => `${packageName(r, en)}${r.package.version_number ? ` · v${r.package.version_number}` : ''}` },
           { key: 'status', header: t('ui.status'), cell: (r) => <StatusBadge status={r.status} /> },
           { key: 'origin', header: t('commerce.cols.origin'), cell: (r) => t(`commerce.subscriptions.origins.${r.origin}`, { defaultValue: r.origin }) },

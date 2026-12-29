@@ -40,9 +40,15 @@ export interface Package {
   versions?: PackageVersion[];
 }
 
+/** Office name sent with subscriptions, discounts and promotions by newer servers; null when the office is gone. */
+export interface OrganizationSummary { id: string; commercial_name: string }
+/** Listing summary on a listing promotion (newer servers). */
+export interface ListingSummary { id: string; reference: string; title_ar: string | null; title_en: string | null }
+
 export interface Subscription {
   id: string;
   organization_id: string;
+  organization?: OrganizationSummary | null;
   package_version_id: string;
   package_id: string;
   package_code?: string | null;
@@ -80,6 +86,7 @@ export interface SubscriptionDetail {
 export interface SpecialDiscount {
   id: string;
   organization_id: string;
+  organization?: OrganizationSummary | null;
   package_version_id: string;
   discount_type: 'percentage' | 'fixed_amount';
   percentage: string | null;
@@ -98,6 +105,10 @@ export interface Promotion {
   id: string;
   target_type: 'organization' | 'listing';
   target_id: string;
+  /** Set when target_type is organization. */
+  organization?: OrganizationSummary | null;
+  /** Set when target_type is listing. */
+  listing?: ListingSummary | null;
   placement: 'home' | 'search';
   source: 'manual' | 'paid';
   status: 'scheduled' | 'active' | 'ended' | 'cancelled';
