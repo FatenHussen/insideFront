@@ -31,6 +31,7 @@ import {
   BackLink, campaignTone, CheckChips, CheckList, ContentTabs, FieldGroup, LANGS, langLabel, langProps, SelectionCount, useDebounced,
   type CheckListItem,
 } from './kit';
+import { TargetPicker } from './TargetPicker';
 
 const QUERY_KEY = ['campaigns'];
 const FIELDS = ['category', 'title_ar', 'title_en', 'body_ar', 'body_en', 'audience', 'deep_link'];
@@ -366,7 +367,11 @@ function CampaignEditor({ campaign, onClose, onSaved }: { campaign?: Campaign; o
               {CAMPAIGN_SCREENS.map((s) => <option key={s} value={s}>{t(`content.campaigns.screens.${s}`)}</option>)}
             </Select>
           </Field>
-          {draft.screen && (
+          {(draft.screen === 'listing' || draft.screen === 'office') && (
+            <TargetPicker key={draft.screen} kind={draft.screen === 'office' ? 'organization' : 'listing'}
+              id={draft.target_id} onChange={(id) => set('target_id', id)} error={err('deep_link.target_id')} />
+          )}
+          {draft.screen && draft.screen !== 'listing' && draft.screen !== 'office' && (
             <Field label={t('content.campaigns.deepLink.target')} hint={t('content.campaigns.deepLink.targetHint')} error={err('deep_link.target_id')}>
               <TextInput dir="ltr" className="num" pattern={UUID_PATTERN} placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
                 value={draft.target_id} onChange={(e) => set('target_id', e.target.value)} />

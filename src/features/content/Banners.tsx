@@ -27,6 +27,7 @@ import {
   bannerDraftOf, bannerImageProblem, bannerPayload, bannerPeriodInvalid, emptyBannerDraft, screenTakesTarget, type BannerDraft,
 } from './bannerForm';
 import { BackLink, bannerTone, ContentTabs, LANGS, langLabel, langProps, ToggleError } from './kit';
+import { TargetPicker } from './TargetPicker';
 
 const QUERY_KEY = ['banners'];
 const FIELDS = [
@@ -34,7 +35,6 @@ const FIELDS = [
   'starts_at', 'ends_at', 'link_type', 'link_screen', 'link_target_id', 'link_url', 'is_active',
 ];
 const IMAGE_ACCEPT = 'image/jpeg,image/png,image/webp';
-const UUID_PATTERN = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
 
 /** Promotional banners (§25.1): every status, filterable by placement and status. */
 export function Banners() {
@@ -305,11 +305,8 @@ function BannerEditor({ banner, onClose, onSaved }: { banner?: Banner; onClose: 
         </FormGrid>
         {draft.link_type === 'internal' && screenTakesTarget(draft.link_screen) && (
           <FormGrid>
-            <Field label={t(`content.banners.target.${draft.link_screen === 'organization' ? 'organization' : 'listing'}`)}
-              hint={t('content.banners.targetHint')} error={err('link_target_id')}>
-              <TextInput dir="ltr" className="num" required pattern={UUID_PATTERN} placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-                value={draft.link_target_id} onChange={(e) => set('link_target_id', e.target.value)} />
-            </Field>
+            <TargetPicker key={draft.link_screen} kind={draft.link_screen === 'organization' ? 'organization' : 'listing'}
+              id={draft.link_target_id} onChange={(id) => set('link_target_id', id)} error={err('link_target_id')} />
           </FormGrid>
         )}
 
