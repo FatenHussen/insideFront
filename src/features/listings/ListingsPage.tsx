@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import {
-  Archive, ArrowLeft, ArrowRightLeft, Building2, CheckCircle2, ClipboardList, Eye, EyeOff, FileClock, History, Home, Images, Lock, PhoneCall, User,
+  Archive, ArrowRightLeft, Building2, CheckCircle2, ClipboardList, Eye, EyeOff, FileClock, History, Home, Images, Lock, PhoneCall, User,
 } from 'lucide-react';
 import { api } from '@/api';
 import type { ContactOutcome, ContactTask, ListingRevision, ListingSettings as ListingSettingsValues, StaffListing } from '@/api/modules/moderation';
@@ -155,10 +155,7 @@ function ListingDetail({ id }: { id: string }) {
   });
 
   const header = (title: string, subtitle?: string, actions?: ReactNode) => (
-    <PageHeader icon={Home} title={title} subtitle={subtitle} actions={actions} tabs={<ListingTabs />}
-      meta={<Link to="/listings" className="inline-flex items-center gap-1.5 text-[13px] font-medium text-ink-500 hover:text-ink-950">
-        <ArrowLeft className="size-4 rtl:-scale-x-100" aria-hidden />{t('moderation.back')}
-      </Link>} />
+    <PageHeader title={title} subtitle={subtitle} actions={actions} back="/listings" />
   );
   if (q.isPending) return <>{header(t('nav.listings'))}<Loading /></>;
   if (q.isError) return <>{header(t('nav.listings'))}<ErrorState error={q.error} onRetry={() => q.refetch()} /></>;

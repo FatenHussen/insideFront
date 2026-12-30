@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Lock, Pencil, Plus, ShieldCheck, Trash2 } from 'lucide-react';
+import { Check, Lock, Pencil, Plus, ShieldCheck, Trash2 } from 'lucide-react';
 import { api } from '@/api';
 import type { PermissionItem, Role } from '@/api/modules/team';
 import { can } from '@/domain/rbac';
@@ -282,7 +282,7 @@ export function PermissionCatalog() {
       {q.isPending ? <Loading /> : q.isError ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> : (
         <Block title={t('team.tabs.permissions')} aside={<span className="num text-xs text-ink-500">{t('team.roles.count', { n: q.data.items.length })}</span>}>
           <PermissionGroups groups={groupByModule(q.data.items)} mine={mine} />
-          <p className="mt-4 flex items-center gap-2 text-xs text-ink-500"><Badge tone="sky">a.b</Badge>{t('team.permissions.mine')}</p>
+          <p className="mt-4 flex items-center gap-2 text-xs text-ink-500"><Check className="size-3.5 text-green-600" aria-hidden />{t('team.permissions.mine')}</p>
         </Block>
       )}
     </>

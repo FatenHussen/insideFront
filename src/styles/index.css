@@ -312,6 +312,9 @@
   }
 }
 
+/* Clip sideways only: a tight line-height would otherwise cut the dots off a final ي. */
+.truncate { overflow-x: clip; overflow-y: visible; min-width: 0; }
+
 /* On a phone a table row becomes a block: first cell as its title, the rest as label and value.
    Outside any layer on purpose: it must override the padding and width utilities on cells. */
 @media (max-width: 39.99rem) {

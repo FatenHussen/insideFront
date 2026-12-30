@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { Users } from 'lucide-react';
+import { Check, Users } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { StaffMember } from '@/domain/types';
 import type { Customer } from '@/api/modules/team';
@@ -64,7 +64,7 @@ export function PermissionGroups({ groups, mine }: { groups: [string, string[]][
           <p className="text-[13px] font-medium leading-[22px] text-ink-800">{module}</p>
           <div className="flex flex-wrap gap-1.5">
             {names.map((n) => (
-              <Badge key={n} tone={mine?.includes(n) ? 'sky' : 'neutral'}><bdi dir="ltr" className="num">{n}</bdi></Badge>
+              <Badge key={n} tone="neutral">{mine?.includes(n) && <Check className="size-3 text-green-600" aria-hidden />}<bdi dir="ltr" className="num">{n}</bdi></Badge>
             ))}
           </div>
         </div>

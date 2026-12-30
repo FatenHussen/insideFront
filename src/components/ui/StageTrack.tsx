@@ -8,7 +8,7 @@ export function StageTrack({ steps, current, label }: { steps: { key: string; la
   if (at < 0) return null;
   return (
     <div className={cn('overflow-x-auto border-b border-line py-6 [scrollbar-width:none]', GUTTER)}>
-      <ol aria-label={label} className="flex min-w-[480px]">
+      <ol aria-label={label} className="flex sm:min-w-[480px]">
         {steps.map((s, i) => {
           const done = i < at || (i === at && at === steps.length - 1);
           return (
@@ -24,7 +24,7 @@ export function StageTrack({ steps, current, label }: { steps: { key: string; la
               )}>
                 {done ? <Check className="size-3.5" strokeWidth={3} /> : <span className="num">{i + 1}</span>}
               </span>
-              <span className={cn('mt-2 block whitespace-nowrap pe-4 text-[13px]', i <= at ? 'text-ink-950' : 'text-ink-500')}>{s.label}</span>
+              <span className={cn('mt-2 block pe-1.5 text-[11.5px] leading-snug sm:whitespace-nowrap sm:pe-4 sm:text-[13px]', i <= at ? 'text-ink-950' : 'text-ink-500')}>{s.label}</span>
             </li>
           );
         })}

@@ -210,7 +210,7 @@ function TextFilter({ label, value, onCommit, placeholder, list, className }: {
   const commit = () => { if (text.trim() !== value) onCommit(text); };
   return (
     <input type="search" dir="ltr" aria-label={label} title={label} placeholder={placeholder ?? label} list={list} value={text}
-      className={cn(inputClass, 'h-9 w-full py-0 font-mono text-xs', className)}
+      className={cn(inputClass, 'h-9 w-full py-0 font-mono text-xs placeholder:font-sans rtl:placeholder:text-right', className)}
       onChange={(e) => { setText(e.target.value); if (!e.target.value) onCommit(''); }}
       onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') commit(); }} />
   );
@@ -250,7 +250,7 @@ function AuditLog({ kind, params }: { kind: Kind; params: Filters }) {
             </PaneToolbar>
             {/* Horizontal scroll only on narrow screens, so the header stays sticky on desktop. */}
             <div className={cn('overflow-x-auto lg:overflow-visible', q.isPlaceholderData && 'opacity-60')}>
-              <table className="data-table w-full bg-surface text-[13.5px]">
+              <table className="data-table stack-table w-full bg-surface text-[13.5px]">
                 <thead className="sticky top-0 z-10 bg-surface/95 text-xs text-ink-500 backdrop-blur-md">
                   <tr>
                     {cols.map((c) => (
@@ -258,26 +258,26 @@ function AuditLog({ kind, params }: { kind: Kind; params: Filters }) {
                     ))}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-line border-b border-line">
+                <tbody className="rows-in divide-y divide-line border-b border-line">
                   {q.data.data.map((e) => {
                     const who = actor(e.actor_type, e.actor_id);
                     return (
                       <tr key={e.id} className="align-top transition-colors hover:bg-ink-100/40">
                         <td className={cn('num whitespace-nowrap py-3 text-xs text-ink-500', CELL)}>{fmtDateTime(e.occurred_at)}</td>
-                        <td className={cn('whitespace-nowrap py-3', CELL)}>
+                        <td data-label={t(`audit.cols.${cols[1]}`)} className={cn('whitespace-nowrap py-3', CELL)}>
                           <span className="flex items-center gap-2 font-medium text-ink-950"><Avatar name={who} size="xs" /><bdi>{who}</bdi></span>
                         </td>
                         {'event_type' in e ? (
                           <>
-                            <td className={cn('py-3', CELL)}><Code>{e.event_type}</Code></td>
-                            <td className={cn('py-3', CELL)}><Target type={e.target_type} id={e.target_id} /></td>
-                            <td className={cn('py-3', CELL)}><Change entry={e} /></td>
+                            <td data-label={t(`audit.cols.${cols[2]}`)} className={cn('py-3', CELL)}><Code>{e.event_type}</Code></td>
+                            <td data-label={t(`audit.cols.${cols[3]}`)} className={cn('py-3', CELL)}><Target type={e.target_type} id={e.target_id} /></td>
+                            <td data-label={t(`audit.cols.${cols[4]}`)} className={cn('py-3', CELL)}><Change entry={e} /></td>
                           </>
                         ) : (
                           <>
-                            <td className={cn('py-3', CELL)}><Target type={e.target_type} id={e.target_id} /></td>
-                            <td className={cn('whitespace-nowrap py-3 text-ink-800', CELL)}>{t(`audit.fields.${e.field}`, { defaultValue: e.field })}</td>
-                            <td className={cn('max-w-md py-3 text-ink-800', CELL)}><bdi>{e.purpose ?? '—'}</bdi></td>
+                            <td data-label={t(`audit.cols.${cols[2]}`)} className={cn('py-3', CELL)}><Target type={e.target_type} id={e.target_id} /></td>
+                            <td data-label={t(`audit.cols.${cols[3]}`)} className={cn('whitespace-nowrap py-3 text-ink-800', CELL)}>{t(`audit.fields.${e.field}`, { defaultValue: e.field })}</td>
+                            <td data-label={t(`audit.cols.${cols[4]}`)} className={cn('max-w-md py-3 text-ink-800', CELL)}><bdi>{e.purpose ?? '—'}</bdi></td>
                           </>
                         )}
                       </tr>
