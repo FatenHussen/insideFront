@@ -3,30 +3,31 @@ import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import {
-  AlertTriangle, ArrowLeft, ArrowUpDown, Building2, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronUp, ClipboardCheck,
+  AlertTriangle, ArrowLeft, Building2, Check, CheckCircle2, ChevronDown, ChevronUp, ClipboardCheck,
   Copy, FileText, Flag, GitCompare, Keyboard, ListChecks, Lock, MapPin, Pencil, ShieldAlert, User, X,
 } from 'lucide-react';
 import { api, ApiError } from '@/api';
-import type { Paginated, ReviewDecision, ReviewQueue, ReviewTask, ReviewTaskDetail, TaskQueue } from '@/domain/types';
+import type { Paginated, ReviewDecision, ReviewQueue, ReviewTask, ReviewTaskDetail, TaskQueue as TaskQueueName } from '@/domain/types';
 import { can } from '@/domain/rbac';
 import { usePermissions } from '@/features/auth/sessionStore';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { TabLinks } from '@/components/ui/Tabs';
-import { ActionBar, Banner, CELL, FitPage, GUTTER, PaneFill, PaneToolbar, Prop, SectionHeader } from '@/components/ui/Section';
+import { ActionBar, Banner, CELL, FitPage, GUTTER, PaneFill, Prop, SectionHeader } from '@/components/ui/Section';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
-import { Empty, ErrorState, Loading, SkeletonList } from '@/components/ui/States';
+import { ErrorState, Loading } from '@/components/ui/States';
 import { ReasonDialog } from '@/components/domain/ReasonDialog';
 import { fmtDateTime, fmtMoney, fmtNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { DuplicatesTable, ReportsTable } from './OtherQueues';
 import { VerificationDetail, VerificationsTable } from './OfficeVerification';
 import { RejectionReasons } from './Reasons';
+import { TaskQueue } from './TaskQueue';
 import {
-  Age, DecidedBanner, IconButton, Kbd, MOD, QUEUES, QUEUE_PERMISSION, Shortcut, shortId, useDecidedFlash, useShortcuts, type Decided,
+  Age, DecidedBanner, IconButton, Kbd, MOD, QUEUES, QUEUE_PERMISSION, Shortcut, num, photosInRange, shortId, str, useDecidedFlash, useShortcuts, type Decided,
 } from './shared';
 
-const isTaskQueue = (q: ReviewQueue): q is TaskQueue => q === 'new' || q === 'edited';
+const isTaskQueue = (q: ReviewQueue): q is TaskQueueName => q === 'new' || q === 'edited';
 
 /**
  * FR-ADM-01 review queues. New and edited listings are review tasks (GET /reviews):
@@ -64,88 +65,11 @@ export function ReviewPage() {
   return (
     <>
       <PageHeader icon={ClipboardCheck} title={t('review.title')} subtitle={t('review.subtitle')} tabs={<TabLinks items={tabs} />} />
-      {isTaskQueue(queue) ? <TaskTable key={queue} queue={queue} />
+      {isTaskQueue(queue) ? <TaskQueue key={queue} queue={queue} />
         : queue === 'offices' ? <VerificationsTable />
         : queue === 'reported' ? <ReportsTable />
         : <DuplicatesTable />}
     </>
-  );
-}
-
-/* ---------------------------------------------------------------- Queue */
-
-function TaskTable({ queue }: { queue: TaskQueue }) {
-  const { t } = useTranslation();
-  const navigate = useNavigate();
-  const flash = useDecidedFlash();
-  const list = useQuery({ queryKey: ['review', queue], queryFn: () => api.review.tasks(queue), refetchInterval: 30_000 });
-  const items = list.data?.data ?? [];
-  const first = items.find((i) => !i.read_only);
-
-  useShortcuts({ KeyJ: () => { if (first) navigate(`/review/${queue}/${first.id}`); } });
-
-  return (
-    <div className="flex flex-1 flex-col">
-      <DecidedBanner flash={flash} />
-      {list.isPending ? <SkeletonList rows={7} /> : list.isError ? <ErrorState error={list.error} onRetry={() => list.refetch()} /> :
-        items.length === 0 ? (
-          <PaneFill className="min-h-[420px]">
-            <Empty icon={<CheckCircle2 />} message={t('review.queueClear')} description={t('review.queueClearHint')} />
-          </PaneFill>
-        ) : (
-          <>
-            <PaneToolbar>
-              <span className="num font-medium text-ink-700">{t('review.inQueue', { n: list.data.meta.total })}</span>
-              <span className="flex items-center gap-4">
-                {first && <span className="hidden items-center gap-1.5 lg:inline-flex"><Kbd>J</Kbd>{t('review.selectHint')}</span>}
-                <span className="inline-flex items-center gap-1"><ArrowUpDown className="size-3" aria-hidden />{t('review.oldestFirst')}</span>
-              </span>
-            </PaneToolbar>
-            <div className="overflow-x-auto">
-              <table className="w-full text-[13.5px]">
-                <thead className="border-b border-line text-[11.5px] text-ink-500">
-                  <tr>
-                    <th className={cn(CELL, 'py-2.5 text-start font-medium')}>{t('review.cols.listing')}</th>
-                    <th className={cn(CELL, 'hidden py-2.5 text-start font-medium md:table-cell')}>{t('review.cols.submittedAt')}</th>
-                    <th className={cn(CELL, 'hidden py-2.5 text-end font-medium sm:table-cell')}>{t('review.cols.waiting')}</th>
-                    <th className={cn(CELL, 'w-10 py-2.5')}><span className="sr-only">{t('common.open')}</span></th>
-                  </tr>
-                </thead>
-                <tbody className="rows-in divide-y divide-line border-b border-line">
-                  {items.map((item) => {
-                    const href = `/review/${queue}/${item.id}`;
-                    return (
-                      <tr key={item.id} onClick={() => navigate(href)}
-                        className={cn('group cursor-pointer transition-colors hover:bg-ink-100/40', item.read_only && 'text-ink-500')}>
-                        <td className={cn(CELL, 'py-3.5')}>
-                          <Link to={href} onClick={(e) => e.stopPropagation()} className="font-medium text-ink-950 group-hover:underline group-hover:decoration-ink-300 group-hover:underline-offset-4">
-                            {t('review.listingShort', { id: shortId(item.listing_id) })}
-                          </Link>
-                          <div className="mt-0.5 flex items-center gap-2 text-xs text-ink-500">
-                            <span>{t(`review.queues.${item.queue}`)}</span>
-                            <Age iso={item.submitted_at} className="sm:hidden" />
-                          </div>
-                        </td>
-                        <td className={cn(CELL, 'num hidden py-3.5 text-ink-700 md:table-cell')}>{fmtDateTime(item.submitted_at)}</td>
-                        <td className={cn(CELL, 'hidden py-3.5 text-end text-xs sm:table-cell')}><Age iso={item.submitted_at} /></td>
-                        <td className={cn(CELL, 'py-3.5 text-end')}>
-                          {item.read_only ? (
-                            <span title={t('review.lockedByOther')} className="inline-flex items-center gap-1 whitespace-nowrap text-xs text-amber-700">
-                              <Lock className="size-3.5" aria-hidden /><span className="hidden lg:inline">{t('review.lockedByOther')}</span>
-                            </span>
-                          ) : (
-                            <ChevronLeft aria-hidden className="inline size-4 text-ink-300 transition-colors group-hover:text-ink-700 ltr:rotate-180" />
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </>
-        )}
-    </div>
   );
 }
 
@@ -170,7 +94,7 @@ function useReleaseOnLeave(id: string, held: boolean) {
   }, [id]);
 }
 
-function TaskDetail({ queue, id }: { queue: TaskQueue; id: string }) {
+function TaskDetail({ queue, id }: { queue: TaskQueueName; id: string }) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const qc = useQueryClient();
@@ -328,9 +252,6 @@ function ClaimBanner({ isOpen, claim, onNext }: { isOpen: boolean; claim: { isSu
 
 /* ---------------------------------------------------------------- Listing content */
 
-const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v : undefined);
-const num = (v: unknown) => (typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' && !Number.isNaN(Number(v)) ? Number(v) : undefined);
-
 /** Renders a payload value for the diff table. */
 function display(field: string, value: unknown): string {
   if (value === null || value === undefined || value === '') return '—';
@@ -352,7 +273,7 @@ function ListingReview({ detail }: { detail: ReviewTaskDetail }) {
   const currency = str(p.price_currency) ?? 'USD';
   const area = num(p.area_sqm);
   const photos = submitted.images.length;
-  const photosOk = photos >= 3 && photos <= 20;
+  const photosOk = photosInRange(photos);
   const owner = listing.publisher_type === 'owner';
   const topDuplicate = duplicates[0];
   const changed = changes ? Object.entries(changes) : [];

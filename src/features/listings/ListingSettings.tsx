@@ -141,7 +141,7 @@ function SettingRow({ name, value, stored, disabled, error, onChange }: {
                 e.preventDefault();
                 step(e.key === 'ArrowUp' ? 1 : -1);
               }} />
-            <span className="text-[13px] text-ink-500">{t('moderation.settings.unit', { count: n ?? stored })}</span>
+            <span className="text-[13px] text-ink-500">{t('moderation.settings.unit', { count: Number(value) || stored })}</span>
           </span>
           <button type="button" className={stepButton} aria-label={t('moderation.settings.more')} disabled={disabled || (n !== null && n >= max)} onClick={() => step(1)}><Plus aria-hidden /></button>
         </div>

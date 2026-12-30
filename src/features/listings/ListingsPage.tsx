@@ -6,7 +6,7 @@ import {
   Archive, ArrowRightLeft, Building2, CheckCircle2, ClipboardList, Eye, EyeOff, FileClock, History, Home, Images, Lock, PhoneCall, User,
 } from 'lucide-react';
 import { api } from '@/api';
-import type { ContactOutcome, ContactTask, ListingRevision, ListingSettings as ListingSettingsValues, StaffListing } from '@/api/modules/moderation';
+import type { ContactOutcome, ContactTask, ListingRevision, StaffListing } from '@/api/modules/moderation';
 import { can } from '@/domain/rbac';
 import { usePermissions } from '@/features/auth/sessionStore';
 import { useStaffDirectory } from '@/features/lookups';
@@ -24,12 +24,13 @@ import { Banner, GUTTER, Prop, SectionHeader } from '@/components/ui/Section';
 import { ProtectedImage } from '@/components/domain/ProtectedImage';
 import { fmtAmount, fmtDateTime, fmtNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
+import { ListingSettings } from './ListingSettings';
 
 /** §21 listings administration: /listings, /listings/:id, /listings/tasks, /listings/settings. */
 export function ListingsPage() {
   const splat = useParams()['*'] ?? '';
   if (splat === 'tasks') return <ContactTasks />;
-  if (splat === 'settings') return <ListingSettings />;
+  if (splat === 'settings') return <ListingSettings tabs={<ListingTabs />} />;
   if (splat) return <ListingDetail key={splat} id={splat} />;
   return <ListingIndex />;
 }
@@ -518,68 +519,6 @@ function ContactTasks() {
           </form>
         )}
       </Dialog>
-    </>
-  );
-}
-
-/* ---------------------------------------------------------------- Settings (§21.3, §21.9) */
-
-const SETTING_RANGES: Record<keyof ListingSettingsValues, [number, number]> = {
-  availability_interval_days: [7, 180], availability_response_days: [1, 30], featured_duration_days: [1, 90],
-};
-
-function ListingSettings() {
-  const { t } = useTranslation();
-  const qc = useQueryClient();
-  const canManage = can(usePermissions(), 'listings.settings.manage');
-  const q = useQuery({ queryKey: ['listings', 'settings'], queryFn: api.moderation.settings });
-  const [form, setForm] = useState<Record<keyof ListingSettingsValues, string> | null>(null);
-  const [saved, setSaved] = useState(false);
-  const values = form ?? (q.data && {
-    availability_interval_days: String(q.data.availability_interval_days),
-    availability_response_days: String(q.data.availability_response_days),
-    featured_duration_days: String(q.data.featured_duration_days),
-  });
-  const save = useMutation({
-    mutationFn: () => {
-      // Send only what changed; the server accepts any partial set.
-      const changes: Partial<ListingSettingsValues> = {};
-      for (const k of Object.keys(SETTING_RANGES) as (keyof ListingSettingsValues)[]) {
-        const n = Number(values![k]);
-        if (n !== q.data![k]) changes[k] = n;
-      }
-      return api.moderation.updateSettings(changes);
-    },
-    onSuccess: (s) => { qc.setQueryData(['listings', 'settings'], s); setForm(null); setSaved(true); },
-  });
-
-  const body = q.isPending ? <Loading /> : q.isError || !values ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> : (() => {
-    const keys = Object.keys(SETTING_RANGES) as (keyof ListingSettingsValues)[];
-    const valid = keys.every((k) => {
-      const n = Number(values[k]); const [min, max] = SETTING_RANGES[k];
-      return values[k].trim() !== '' && Number.isInteger(n) && n >= min && n <= max;
-    });
-    return (
-      <form className={cn('max-w-lg space-y-4 py-6', GUTTER)} onSubmit={(e) => { e.preventDefault(); if (valid && form) save.mutate(); }}>
-        {!canManage && <p className="flex items-center gap-1.5 text-[13px] text-ink-500"><Lock className="size-3.5" aria-hidden />{t('moderation.settings.readOnly')}</p>}
-        {keys.map((key) => (
-          <Field key={key} label={t(`moderation.settings.${key}`)} hint={t(`moderation.settings.hints.${key}`)} error={errorFor(save.error, key)}>
-            <TextInput type="number" inputMode="numeric" step={1} min={SETTING_RANGES[key][0]} max={SETTING_RANGES[key][1]} disabled={!canManage}
-              value={values[key]} className="w-40"
-              onChange={(e) => { setSaved(false); setForm({ ...values, [key]: e.target.value }); }} />
-          </Field>
-        ))}
-        <FormError error={save.error} except={keys} />
-        {saved && <p role="status" className="flex items-center gap-1.5 text-[13px] text-green-700"><CheckCircle2 className="size-4" aria-hidden />{t('moderation.settings.saved')}</p>}
-        {canManage && <Button type="submit" variant="primary" loading={save.isPending} disabled={!form || !valid}>{t('common.save')}</Button>}
-      </form>
-    );
-  })();
-
-  return (
-    <>
-      <PageHeader icon={Home} title={t('moderation.tabs.settings')} tabs={<ListingTabs />} />
-      {body}
     </>
   );
 }

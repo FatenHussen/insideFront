@@ -1,8 +1,7 @@
 /** Catalog administration, authentication settings, exchange rates, support channels, requests inbox settings (§12, §18, §22). */
 import type { Paginated } from '@/domain/types';
-import { env } from '@/config/env';
 import { ApiError } from '../errors';
-import { get, list, patch, post, put } from '../transport';
+import { get, list, patch, post, publicGet, put } from '../transport';
 import { authorize, delay, fail, find, hoursAgo, daysAhead, invalid, matches, now, paginate, uuid } from '../mock/kit';
 import { CATALOG } from '../mock/seed';
 
@@ -181,32 +180,20 @@ export interface SettingsApi {
   updateRequestSettings(match_budget_margin_percent: number): Promise<{ match_budget_margin_percent: number }>;
 }
 
-/** GET under the public API root (env.publicBaseUrl), without a token. */
-async function publicGet<T>(path: string): Promise<T> {
-  let res: Response;
-  try {
-    res = await fetch(`${env.publicBaseUrl}${path}`, { headers: { Accept: 'application/json' }, credentials: 'omit' });
-  } catch {
-    throw ApiError.network();
-  }
-  const json: unknown = await res.json().catch(() => null);
-  if (!res.ok) throw ApiError.fromBody(res.status, json);
-  return (json as { data: T } | null)?.data as T;
-}
-
 export const settingsHttp: SettingsApi = {
   catalog: (resource, params) => list(`/catalog/${resource}`, params),
   createCatalog: async (resource, input) => (await post<{ item: CatalogRecord }>(`/catalog/${resource}`, input)).item,
   updateCatalog: async (resource, id, input) => (await patch<{ item: CatalogRecord }>(`/catalog/${resource}/${id}`, input)).item,
   /**
    * Staff read of the mapping (§12.4), inactive attributes and options included. A server that predates
-   * that route answers GET with 405 (only PUT exists there); fall back to the public form schema then.
+   * that route answers GET with 405 (only PUT exists there), and staff who add listings may lack
+   * catalog.view (403); fall back to the public form schema then.
    */
   propertyTypeSchema: async (id) => {
     try {
       return await get<PropertyTypeSchema>(`/catalog/property-types/${id}/attributes`);
     } catch (e) {
-      if (e instanceof ApiError && e.status === 405) return publicGet<PropertyTypeSchema>(`/catalog/property-types/${id}/attributes`);
+      if (e instanceof ApiError && (e.status === 405 || e.status === 403)) return publicGet<PropertyTypeSchema>(`/catalog/property-types/${id}/attributes`);
       throw e;
     }
   },

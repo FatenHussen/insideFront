@@ -28,9 +28,17 @@ export const fmtDateTime = (iso: string) =>
   new Intl.DateTimeFormat(locale(), { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
 
 export const fmtDate = (iso: string) => new Intl.DateTimeFormat(locale(), { dateStyle: 'medium' }).format(new Date(iso));
+export const fmtTime = (iso: string) => new Intl.DateTimeFormat(locale(), { timeStyle: 'short' }).format(new Date(iso));
+/** A day heading: "today" and "yesterday" by name, any other day in full. */
+export function fmtDay(iso: string) {
+  const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const ago = Math.round((midnight(new Date()) - midnight(new Date(iso))) / 86_400_000);
+  if (ago === 0 || ago === 1) return new Intl.RelativeTimeFormat(locale(), { numeric: 'auto' }).format(-ago, 'day');
+  return new Intl.DateTimeFormat(locale(), { dateStyle: 'full' }).format(new Date(iso));
+}
 /** A decimal the API sends as a string ("1500.00"), in its currency. */
-export const fmtAmount = (amount: string | number | null | undefined, currency = 'USD') =>
-  amount === null || amount === undefined || amount === '' ? '—' : fmtMoney(Number(amount), currency);
+export const fmtAmount = (amount: string | number | null | undefined, currency?: string | null) =>
+  amount === null || amount === undefined || amount === '' ? '—' : fmtMoney(Number(amount), currency ?? 'USD');
 
 export function fmtRelative(iso: string) {
   const diff = (new Date(iso).getTime() - Date.now()) / 1000;

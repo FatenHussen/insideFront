@@ -11,7 +11,7 @@ import { Select, TextInput } from '@/components/ui/Form';
 import { fmtAmount, localName } from '@/lib/format';
 import { FieldGroup, Picked, Suggestions, UUID_PATTERN, suggestionClass, useDebounced } from './forms';
 
-/** An office or listing chosen in a picker; `label` is null when only the id was typed. */
+/** An office, customer or listing chosen in a picker; `label` is null when only the id was typed. */
 export interface PickedTarget { id: string; label: string | null }
 
 /**
@@ -53,6 +53,53 @@ export function OrganizationPicker({ value, onChange, error, autoFocus }: {
                   </button>
                 </li>
               ))}
+            </Suggestions>
+          )}
+        </>
+      )}
+    </FieldGroup>
+  );
+}
+
+/**
+ * Choose an active customer account by name, email or full phone number (GET /customers?search=,
+ * customers.view), or type its UUID without that permission.
+ */
+export function OwnerPicker({ value, onChange, error }: {
+  value: PickedTarget | null; onChange: (owner: PickedTarget | null) => void; error?: string;
+}) {
+  const { t } = useTranslation();
+  const canSearch = can(usePermissions(), 'customers.view');
+  const [text, setText] = useState('');
+  const term = useDebounced(text.trim());
+  const q = useQuery({
+    queryKey: ['customers', 'picker', term],
+    queryFn: () => api.team.customers({ search: term, status: 'active', per_page: 8 }),
+    enabled: canSearch && !value && term.length >= 2,
+    staleTime: 30_000,
+  });
+
+  if (!canSearch) return <IdInput label={t('commerce.picker.ownerId')} hint={t('commerce.picker.ownerIdHint')} value={value} onChange={onChange} error={error} />;
+
+  return (
+    <FieldGroup label={t('commerce.picker.owner')} error={error}>
+      {value ? <Picked onChange={() => { onChange(null); setText(''); }}>{value.label ?? value.id}</Picked> : (
+        <>
+          <TextInput type="search" aria-label={t('commerce.picker.owner')} placeholder={t('commerce.picker.searchOwner')}
+            value={text} maxLength={100} onChange={(e) => setText(e.target.value)} />
+          {term.length >= 2 && (
+            <Suggestions loading={q.isFetching} error={q.error} count={q.data?.data.length}>
+              {q.data?.data.map((c) => {
+                const name = c.display_name || t('commerce.picker.unnamed');
+                return (
+                  <li key={c.id}>
+                    <button type="button" className={suggestionClass} onClick={() => onChange({ id: c.id, label: c.display_name || c.phone_masked || c.id })}>
+                      <span className="font-medium text-ink-950">{name}</span>
+                      <span className="text-xs text-ink-500"><bdi dir="ltr" className="num">{c.phone_masked}</bdi>{c.email && <> · <bdi>{c.email}</bdi></>}</span>
+                    </button>
+                  </li>
+                );
+              })}
             </Suggestions>
           )}
         </>

@@ -4,10 +4,12 @@
  */
 import * as account from './account';
 import * as analytics from './analytics';
+import * as audit from './audit';
 import * as brokerage from './brokerage';
 import * as commerce from './commerce';
 import * as content from './content';
 import * as investments from './investments';
+import * as listingEntry from './listingEntry';
 import * as moderation from './moderation';
 import * as notifications from './notifications';
 import * as organizations from './organizations';
@@ -18,7 +20,7 @@ import * as social from './social';
 import * as team from './team';
 import * as ui from './ui';
 
-const sections = { account, analytics, brokerage, commerce, content, investments, moderation, notifications, organizations, payments, services, settings, social, team };
+const sections = { account, analytics, audit, brokerage, commerce, content, investments, listingEntry, moderation, notifications, organizations, payments, services, settings, social, team };
 
 /** Sidebar labels for sections added after ar.ts/en.ts were written. */
 const navAr = {

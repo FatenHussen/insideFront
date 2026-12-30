@@ -17,9 +17,9 @@ export const QUEUE_PERMISSION: Record<ReviewQueue, Permission> = {
 };
 
 /** Wait-time thresholds (hours) behind the ageing colours. Placeholder until the review SLA is fixed. */
-const SLA = { warn: 4, breach: 12 };
-type Sla = 'ok' | 'warn' | 'breach';
-const slaOf = (iso: string): Sla => {
+export const SLA = { warn: 4, breach: 12 };
+export type Sla = 'ok' | 'warn' | 'breach';
+export const slaOf = (iso: string): Sla => {
   const h = (Date.now() - new Date(iso).getTime()) / 3_600_000;
   return h >= SLA.breach ? 'breach' : h >= SLA.warn ? 'warn' : 'ok';
 };
@@ -28,6 +28,13 @@ export const MOD = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(na
 
 /** UUIDs are long; the first block is enough to tell items apart on screen. */
 export const shortId = (id: string) => id.slice(0, 8);
+
+/** Readers for the revision payload, whose values are untyped (the API sends some numbers as strings). */
+export const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v : undefined);
+export const num = (v: unknown) => (typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' && !Number.isNaN(Number(v)) ? Number(v) : undefined);
+
+/** A listing needs 3 to 20 photos to be published. */
+export const photosInRange = (n: number) => n >= 3 && n <= 20;
 
 /** The "decision recorded" confirmation, carried across the navigation in history state. */
 export type Decided = { labelKey: string; reference: string; advanced: boolean };

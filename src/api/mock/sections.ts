@@ -42,7 +42,7 @@ export const SECTION_CATALOG: Record<string, SectionDef> = {
   exchange_rates: { label: 'Exchange rates', module: 'Settings', view: ['exchange_rates.view'], actions: { manage: ['exchange_rates.manage'] } },
   settings: { label: 'Operational settings', module: 'Settings', view: ['settings.view'], actions: { manage: ['settings.manage'] } },
   listings: { label: 'Listings', module: 'Listings', view: ['listings.view'], actions: {
-    hide: ['listings.manage'], transfer: ['listings.manage'], view_originals: ['listings.originals.view'],
+    create: ['listings.create'], hide: ['listings.manage'], transfer: ['listings.manage'], view_originals: ['listings.originals.view'],
     contact_tasks: ['listings.follow_up'], settings: ['listings.settings.manage'],
   } },
   reviews: { label: 'Listing review queues', module: 'Moderation', view: ['listings.review'], actions: {

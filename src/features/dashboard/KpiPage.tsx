@@ -345,7 +345,7 @@ function TrendBlock({ series }: { series: MetricsSeries }) {
                     <td className="hidden sm:table-cell">{stats ? oneDecimal(stats.median) : '—'}</td>
                     <td>
                       {stats && stats.peak > 0
-                        ? <>{oneDecimal(stats.peak)}<span className="ms-1.5 text-xs text-ink-500">{fmtBucket(series.points[stats.peakIndex]!.start)}</span></>
+                        ? <><span className="inline-block">{oneDecimal(stats.peak)}</span><span className="ms-1.5 inline-block text-xs text-ink-500">{fmtBucket(series.points[stats.peakIndex]!.start)}</span></>
                         : '—'}
                     </td>
                     <td className="hidden sm:table-cell">{stats?.deviation != null ? <bdi dir="ltr">±{oneDecimal(stats.deviation)}</bdi> : '—'}</td>
@@ -472,6 +472,7 @@ function PeriodReport({ report, series, seriesPending, seriesError, onRetrySerie
   const prev = report.previous_metrics;
   const scale = periodScale(report.period, report.previous_period);
   const days = elapsedDays(report.period);
+  const trendLeads = seriesPending || Boolean(seriesError) || series !== null;
   const counts = (keys: readonly CountKey[]): LedgerRow[] =>
     keys.map((key) => ({ key, label: t(`analytics.metrics.${key}`), current: m[key], previous: prev?.[key] }));
 
@@ -479,22 +480,23 @@ function PeriodReport({ report, series, seriesPending, seriesError, onRetrySerie
     <div className={cn('transition-opacity', stale && 'opacity-60')}>
       <Headline report={report} series={series} scale={scale} />
 
-      {/* Without a time series (the endpoint may not be published) the change chart takes the lead. */}
+      {/* Without a time series (the endpoint may not be published) the change chart leads; without an earlier period too, the rates do. */}
       <Board className="xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         {seriesPending
           ? <Panel title={t('analytics.trend')}><div aria-busy><Skeleton className="h-[320px] w-full" /></div></Panel>
           : seriesError ? <Panel title={t('analytics.trend')}><ErrorState error={seriesError} onRetry={onRetrySeries} /></Panel>
           : series ? <TrendBlock series={series} />
-          : <Movement report={report} scale={scale} />}
+          : prev ? <Movement report={report} scale={scale} />
+          : <Rates metrics={m} previous={prev} />}
         <Targets report={report} days={days} />
       </Board>
 
-      {seriesPending || seriesError || series ? (
+      {trendLeads && prev ? (
         <Board className="xl:grid-cols-2">
           <Movement report={report} scale={scale} />
           <Rates metrics={m} previous={prev} />
         </Board>
-      ) : (
+      ) : (trendLeads || prev) && (
         <Board><Rates metrics={m} previous={prev} wide /></Board>
       )}
 
@@ -612,7 +614,7 @@ function Ledger({ title, rows, scale = 1, days = 0 }: { title: string; rows: Led
             <th scope="col" className="text-start">{t('analytics.columns.metric')}</th>
             <th scope="col" className="ps-4 text-end">{t('analytics.currentPeriod')}</th>
             <th scope="col" className="hidden ps-4 text-end sm:table-cell">{t('analytics.previousPeriod')}</th>
-            {perDay && <th scope="col" className="hidden ps-4 text-end sm:table-cell">{t('analytics.columns.perDay')}</th>}
+            {perDay && <th scope="col" className="hidden whitespace-nowrap ps-4 text-end sm:table-cell">{t('analytics.columns.perDay')}</th>}
             <th scope="col" className="ps-4 text-end">{t('analytics.columns.change')}</th>
           </tr>
         </thead>
@@ -686,7 +688,7 @@ function Rates({ metrics, previous, wide }: { metrics: PeriodMetrics; previous: 
                 {row.current === null ? '—' : row.raw ? oneDecimal(row.current) : fmtPercent(row.current)}
               </span>
               {row.current !== null && row.before !== null && (row.raw
-                ? <Delta current={row.current} previous={row.before} />
+                ? <span className="num text-[12.5px] font-medium text-ink-600">{row.before > 0 ? fmtDelta(row.current / row.before - 1) : '—'}</span>
                 : <span className="num text-[12.5px] font-medium text-ink-600">{t('analytics.points', { n: fmtSigned((row.current - row.before) * 100) })}</span>)}
             </div>
             {!row.raw && (

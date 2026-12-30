@@ -10,6 +10,7 @@ import { brokerageHttp, brokerageMock, type BrokerageApi } from './brokerage';
 import { commerceHttp, commerceMock, type CommerceApi } from './commerce';
 import { contentHttp, contentMock, type ContentApi } from './content';
 import { investmentsHttp, investmentsMock, type InvestmentsApi } from './investments';
+import { listingEntryHttp, listingEntryMock, type ListingEntryApi } from './listingEntry';
 import { moderationHttp, moderationMock, type ModerationApi } from './moderation';
 import { notificationsHttp, notificationsMock, type NotificationsApi } from './notifications';
 import { officesHttp, officesMock, type OfficesApi } from './offices';
@@ -26,6 +27,7 @@ export interface ModulesApi {
   commerce: CommerceApi;
   content: ContentApi;
   investments: InvestmentsApi;
+  listingEntry: ListingEntryApi;
   moderation: ModerationApi;
   notifications: NotificationsApi;
   offices: OfficesApi;
@@ -43,6 +45,7 @@ export const modulesHttp: ModulesApi = {
   commerce: commerceHttp,
   content: contentHttp,
   investments: investmentsHttp,
+  listingEntry: listingEntryHttp,
   moderation: moderationHttp,
   notifications: notificationsHttp,
   offices: officesHttp,
@@ -60,6 +63,7 @@ export const modulesMock: ModulesApi = {
   commerce: commerceMock,
   content: contentMock,
   investments: investmentsMock,
+  listingEntry: listingEntryMock,
   moderation: moderationMock,
   notifications: notificationsMock,
   offices: officesMock,

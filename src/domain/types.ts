@@ -493,7 +493,8 @@ export interface AuditFilters {
 export interface AuditLogEntry {
   id: string;
   event_type: string;
-  actor_type: string;
+  /** A PHP class name ending in StaffUser or User; null when nobody was signed in. */
+  actor_type: string | null;
   actor_id: string | null;
   target_type: string | null;
   target_id: string | null;
@@ -507,7 +508,7 @@ export interface AuditLogEntry {
 
 export interface SensitiveAccessEntry {
   id: string;
-  actor_type: string;
+  actor_type: string | null;
   actor_id: string | null;
   target_type: string;
   target_id: string | null;

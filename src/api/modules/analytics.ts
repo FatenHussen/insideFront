@@ -150,7 +150,7 @@ function reportFor(params: MetricsQuery = {}): MetricsReport {
   if (prevFrom < launch) prevFrom = launch;
   const hasPrevious = prevFrom < from;
   const metrics = demoMetrics(from, to, 1);
-  const previous = hasPrevious ? demoMetrics(prevFrom, from, 0.86) : null;
+  const previous = hasPrevious ? demoMetrics(prevFrom, from, 0.7) : null;
   return {
     period: { from: from.toISOString(), to: to.toISOString() },
     previous_period: hasPrevious ? { from: prevFrom.toISOString(), to: from.toISOString() } : null,
@@ -188,7 +188,7 @@ function seriesFor(params: MetricsQuery = {}): MetricsSeries {
   const to = new Date(report.period.to);
   const interval = intervalOf(params, from, to);
   const previous = report.previous_period
-    ? pointsFor(new Date(report.previous_period.from), new Date(report.previous_period.to), interval, 0.86)
+    ? pointsFor(new Date(report.previous_period.from), new Date(report.previous_period.to), interval, 0.7)
     : null;
   return {
     period: report.period,

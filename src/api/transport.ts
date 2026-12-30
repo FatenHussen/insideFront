@@ -85,6 +85,19 @@ export function upload<T>(method: 'POST' | 'PATCH' | 'PUT', path: string, form: 
   return call<T>('POST', path, { form });
 }
 
+/** GET under the public API root (env.publicBaseUrl), without a token. */
+export async function publicGet<T>(path: string): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`${env.publicBaseUrl}${path}`, { headers: { Accept: 'application/json' }, credentials: 'omit' });
+  } catch {
+    throw ApiError.network();
+  }
+  const json: unknown = await res.json().catch(() => null);
+  if (!res.ok) throw ApiError.fromBody(res.status, json);
+  return (json as { data: T } | null)?.data as T;
+}
+
 /** Builds a FormData; booleans → "1"/"0", arrays → key[] entries, null/undefined skipped. */
 export function formData(fields: Record<string, unknown>): FormData {
   const fd = new FormData();

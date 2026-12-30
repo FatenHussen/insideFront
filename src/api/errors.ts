@@ -8,9 +8,15 @@ interface ErrorBody {
   error?: { code?: unknown; message?: unknown; details?: unknown; request_id?: unknown };
 }
 
-/** Keeps only `field → string[]` entries: details may also carry non-field data (e.g. a limit). */
-function fieldErrorsOf(details: unknown): Record<string, string[]> {
-  if (!details || typeof details !== 'object' || Array.isArray(details)) return {};
+const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+
+/**
+ * Keeps only `field → string[]` entries: details may also carry non-field data (e.g. a limit).
+ * LISTING_INCOMPLETE nests its fields one level deeper, under `details.errors` (§21.10.4).
+ */
+function fieldErrorsOf(body: unknown): Record<string, string[]> {
+  const details = isRecord(body) && isRecord(body.errors) ? body.errors : body;
+  if (!isRecord(details)) return {};
   const fields: Record<string, string[]> = {};
   for (const [field, value] of Object.entries(details)) {
     if (Array.isArray(value) && value.every((m) => typeof m === 'string')) fields[field] = value;
@@ -39,6 +45,8 @@ export class ApiError extends Error {
     public readonly requestId?: string,
     /** Seconds from the Retry-After header of a 429. */
     public readonly retryAfter?: number,
+    /** Raw `error.details`, for business-rule data such as `limit` or `reason`. */
+    public readonly details: Record<string, unknown> = {},
   ) {
     super(message);
     this.name = 'ApiError';
@@ -49,7 +57,7 @@ export class ApiError extends Error {
     const code = typeof error?.code === 'string' ? error.code : status >= 500 ? 'INTERNAL_ERROR' : 'HTTP_ERROR';
     const serverMessage = typeof error?.message === 'string' ? error.message : '';
     const requestId = typeof error?.request_id === 'string' ? error.request_id : undefined;
-    return new ApiError(status, code, messageFor(code, status, serverMessage, retryAfter), fieldErrorsOf(error?.details), serverMessage, requestId, retryAfter);
+    return new ApiError(status, code, messageFor(code, status, serverMessage, retryAfter), fieldErrorsOf(error?.details), serverMessage, requestId, retryAfter, isRecord(error?.details) ? error.details : {});
   }
 
   /** fetch() itself failed ("Failed to fetch"): offline, DNS, CORS or the server is down. */

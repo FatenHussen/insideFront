@@ -25,13 +25,16 @@ export interface StaffListing {
   publisher_type: 'owner' | 'office';
   owner_user_id: string | null;
   organization_id: string | null;
+  /** Set when the team entered the listing (§21.10); only those accept the staff wizard. Absent on older servers. */
+  created_by_staff_id?: string | null;
   status: string;
   is_public: boolean;
   hidden_reasons: string[];
   archived_at: string | null;
   archive_reason: string | null;
   title: string | null;
-  price: { amount: string; currency: string } | null;
+  /** Both parts are null until a first version is approved. */
+  price: { amount: string | null; currency: string | null } | null;
   property_type_id: string | null;
   purpose_id: string | null;
   region_id: string | null;
@@ -71,6 +74,8 @@ export interface ListingListParams {
   visibility?: string;
   reference?: string;
   search?: string;
+  /** true = entered by the team, false = published by customers from the app. */
+  created_by_staff?: boolean;
   page?: number;
   per_page?: number;
 }
@@ -219,7 +224,7 @@ const CLAIM_MS = 15 * 60_000;
 const noClaim = (): ClaimState => ({ claimed_by: null, claim_expires_at: null, read_only: false, review_seconds: null });
 
 /** Demo listings built from the shared seed, so duplicates, reports and tasks point at real rows. */
-const mockListings: StaffListing[] = seedListings().map((l, i) => {
+export const mockListings: StaffListing[] = seedListings().map((l, i) => {
   const office = i % 3 === 0;
   const hidden: string[] = i === 4 ? ['moderation'] : i === 7 ? ['availability', 'subscription'] : [];
   const archived = i === 10;
@@ -320,6 +325,7 @@ export const moderationMock: ModerationApi = {
       && (!p.publisher_type || l.publisher_type === p.publisher_type)
       && (!p.owner_user_id || l.owner_user_id === p.owner_user_id)
       && (!p.organization_id || l.organization_id === p.organization_id)
+      && (p.created_by_staff === undefined || !!l.created_by_staff_id === p.created_by_staff)
       && (!p.reference || l.reference === p.reference)
       && (!q || l.reference.toLowerCase().includes(q) || (l.title ?? '').toLowerCase().includes(q))
       && (!p.visibility || (p.visibility === 'public' ? l.is_public : p.visibility === 'archived' ? !!l.archived_at : !l.archived_at && l.hidden_reasons.length > 0)))
