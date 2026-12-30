@@ -12,7 +12,7 @@ export const CELL = 'px-4 first:ps-5 last:pe-5 sm:first:ps-7 sm:last:pe-7 xl:fir
 
 /** A page that fills the viewport below the top bar, so its panes scroll independently. */
 export function FitPage({ className, ...rest }: HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn('flex flex-col lg:h-[calc(100dvh-3.5rem)]', className)} {...rest} />;
+  return <div className={cn('flex flex-col lg:h-[calc(100dvh-var(--shell-chrome))]', className)} {...rest} />;
 }
 
 /** Horizontal band of the page, divided from the next by a hairline. */
@@ -28,8 +28,8 @@ export function SectionHeader({ title, description, icon, aside, className }: {
       <div className="flex min-w-0 items-center gap-2.5">
         {icon && <span className="shrink-0 text-ink-400 [&_svg]:size-4">{icon}</span>}
         <div className="min-w-0">
-          <h2 className="truncate text-[13.5px] font-semibold text-ink-950">{title}</h2>
-          {description && <p className="truncate text-xs text-ink-500">{description}</p>}
+          <h2 className="truncate font-display text-[14.5px] font-semibold text-ink-950">{title}</h2>
+          {description && <p className="mt-0.5 text-[12.5px] text-ink-500">{description}</p>}
         </div>
       </div>
       {aside}
@@ -53,7 +53,7 @@ export function ActionBar({ className, ...rest }: HTMLAttributes<HTMLDivElement>
 /** Small heading row at the top of a list pane: what you are looking at, and how many. */
 export function PaneToolbar({ children, sticky = true }: { children: ReactNode; sticky?: boolean }) {
   return (
-    <div className={cn('flex h-10 shrink-0 items-center justify-between gap-3 border-b border-line bg-paper/90 text-xs text-ink-500 backdrop-blur-md', sticky && 'sticky top-0 z-10', GUTTER)}>
+    <div className={cn('flex h-11 shrink-0 items-center justify-between gap-3 border-b border-line bg-surface/95 text-xs text-ink-500 backdrop-blur-md', sticky && 'sticky top-0 z-10', GUTTER)}>
       {children}
     </div>
   );
@@ -69,12 +69,11 @@ export function Prop({ label, children, className }: { label: ReactNode; childre
   );
 }
 
-/** Fills an empty pane with a quiet dot grid and centres its content. */
+/** Fills an empty pane with a message or prompt, centred. */
 export function PaneFill({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div className={cn('relative flex flex-1 items-center justify-center overflow-hidden bg-paper/60', className)}>
-      <div aria-hidden className="pointer-events-none absolute inset-0 [background-image:radial-gradient(var(--color-ink-200)_1px,transparent_1px)] [background-size:20px_20px] [mask-image:radial-gradient(ellipse_at_center,black,transparent_75%)]" />
-      <div className="relative">{children}</div>
+    <div className={cn('flex flex-1 items-center justify-center', className)}>
+      {children}
     </div>
   );
 }

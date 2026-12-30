@@ -108,7 +108,7 @@ function ListingIndex() {
           options={(['owner', 'office'] as const).map((s) => ({ value: s, label: t(`moderation.publisherTypes.${s}`) }))} />
         <FilterSelect label={t('moderation.visibility')} value={visibility} onChange={reset(setVisibility)}
           options={(['public', 'hidden', 'archived'] as const).map((s) => ({ value: s, label: t(`moderation.vis.${s}`) }))} />
-        <select aria-label={t('moderation.perPage')} className="h-9 rounded-lg border border-line-strong bg-surface px-3 text-[13px]"
+        <select aria-label={t('moderation.perPage')} className="field num h-9 w-auto py-0"
           value={perPage} onChange={(e) => { setPerPage(Number(e.target.value)); setPage(1); }}>
           {[25, 50, 100].map((n) => <option key={n} value={n}>{n}</option>)}
         </select>
@@ -116,7 +116,7 @@ function ListingIndex() {
       <DataTable query={q} rowKey={(r) => r.id} onPage={setPage} onRowClick={(r) => navigate(`/listings/${r.id}`)}
         empty={t('ui.noResults')} emptyHint={t('ui.noResultsHint')} emptyIcon={<Home />}
         columns={[
-          { key: 'ref', header: t('moderation.cols.reference'), cell: (r) => <bdi className="num font-medium text-ink-950">{r.reference}</bdi> },
+          { key: 'ref', header: t('moderation.cols.reference'), cell: (r) => <bdi className="num whitespace-nowrap font-medium text-ink-950">{r.reference}</bdi> },
           { key: 'title', header: t('moderation.cols.title'), cell: (r) => <span className="line-clamp-1 max-w-xs">{r.title ?? '—'}</span> },
           { key: 'price', header: t('moderation.cols.price'), className: 'hidden md:table-cell', cell: (r) => <span className="num">{r.price ? fmtAmount(r.price.amount, r.price.currency) : '—'}</span> },
           {

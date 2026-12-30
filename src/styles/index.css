@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "@fontsource-variable/alexandria";
 @import "@fontsource/ibm-plex-sans-arabic/400.css";
 @import "@fontsource/ibm-plex-sans-arabic/500.css";
 @import "@fontsource/ibm-plex-sans-arabic/600.css";
@@ -7,33 +8,39 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
- * Inside design tokens — charcoal structure, one orange signal from the brand mark.
- * Surfaces sit on a cooler paper so tables, headers, and panes read as layered work
- * surfaces rather than a single flat sheet. Orange stays reserved for action, focus,
- * and live state; status colours remain independent.
+ * Inside design tokens. The app is one white work sheet (`surface`) resting on a cool grey
+ * `ground` that also carries the sidebar; `paper` is the faint fill for insets on the sheet.
+ * The sheet's one large corner comes from the quarter circle in the logo.
  *
- * The ink scale is semantic: low steps are surfaces, high steps are text. Dark mode
- * inverts the scale, so every component themes itself without `dark:` overrides.
- * `night-*` never inverts — use it for surfaces that are always dark (sidebar, login).
+ * Orange is reserved for the primary action, focus and the active item. Counts and data
+ * stay neutral, status colours are independent, charts use `series-*` in fixed order.
+ *
+ * The ink scale is semantic: low steps are fills, high steps are text. Dark mode inverts
+ * it, so components theme themselves without `dark:` overrides. `night-*` never inverts.
  */
 @theme {
+  --font-display: "Alexandria Variable", "IBM Plex Sans Arabic", ui-sans-serif, system-ui, sans-serif;
   --font-sans: "IBM Plex Sans Arabic", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
 
-  --color-ink-950: #161618;
-  --color-ink-900: #242426;
-  --color-ink-800: #3a3a3d;
-  --color-ink-700: #545458;
-  --color-ink-500: #737378;
-  --color-ink-400: #9b9ba1;
-  --color-ink-300: #c9c9cd;
-  --color-ink-200: #e4e4e6;
-  --color-ink-100: #f0f0f2;
+  --color-ink-950: #14161a;
+  --color-ink-900: #22252a;
+  --color-ink-800: #363a41;
+  --color-ink-700: #4d525b;
+  --color-ink-600: #5b616b;
+  --color-ink-500: #6b717c;
+  --color-ink-400: #8b919c;
+  --color-ink-300: #c3c7ce;
+  --color-ink-200: #dfe2e7;
+  --color-ink-100: #eff1f4;
+  --color-ink-50: #f7f8fa;
 
-  --color-paper: #f3f3f1;
+  --color-ground: #eceef2;
+
+  --color-paper: #f7f8fa;
   --color-surface: #ffffff;
   --color-raised: #ffffff;
-  --color-line: #e6e6e3;
-  --color-line-strong: #d5d5d1;
+  --color-line: #e8eaee;
+  --color-line-strong: #d6d9df;
 
   --color-brand-700: #a95503;
   --color-brand-600: #e07d0b;
@@ -47,7 +54,9 @@
   --color-green-100: #d6f1e2;
   --color-green-50: #edf8f2;
 
+  --color-amber-800: #624900;
   --color-amber-700: #7a5b00;
+  --color-amber-600: #a87f06;
   --color-amber-500: #dcae1f;
   --color-amber-100: #faf0c8;
   --color-red-700: #b42318;
@@ -57,9 +66,15 @@
   --color-sky-500: #3b82c4;
   --color-sky-100: #deebf8;
 
-  --color-night-950: #0c0c0d;
-  --color-night-900: #141416;
-  --color-night-800: #1e1e21;
+  /* Chart series, in fixed order; checked for colour-blind separation on both surfaces. */
+  --color-series-1: #d97706;
+  --color-series-2: #2a6fdb;
+  --color-series-3: #12946a;
+  --color-series-4: #8b5cd6;
+
+  --color-night-950: #0d0e10;
+  --color-night-900: #16181c;
+  --color-night-800: #212429;
 
   --color-backdrop: rgb(12 12 14 / 0.52);
 
@@ -67,20 +82,24 @@
   --shadow-xs: 0 1px 1px rgb(16 16 18 / 0.04);
   --shadow-card: 0 1px 2px rgb(16 16 18 / 0.05), 0 8px 24px -16px rgb(16 16 18 / 0.18);
   --shadow-pop: 0 18px 48px -16px rgb(16 16 18 / 0.28), 0 6px 16px -8px rgb(16 16 18 / 0.12);
-  --shadow-sidebar: inset -1px 0 0 rgb(255 255 255 / 0.04);
 
-  --animate-fade-in: fade-in 0.22s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  --animate-fade-in: fade-in 0.28s cubic-bezier(0.2, 0.7, 0.2, 1) both;
   --animate-pop-in: pop-in 0.16s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  --ease-glide: cubic-bezier(0.3, 0.8, 0.2, 1);
+  --animate-grow: grow 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  --animate-badge: badge 0.35s cubic-bezier(0.3, 1.5, 0.6, 1) both;
   --animate-shimmer: shimmer 1.6s ease-in-out infinite;
 
   @keyframes fade-in {
-    from { opacity: 0; transform: translateY(3px); }
+    from { opacity: 0; transform: translateY(6px); }
     to { opacity: 1; transform: none; }
   }
   @keyframes pop-in {
     from { opacity: 0; transform: translateY(6px) scale(0.985); }
     to { opacity: 1; transform: none; }
   }
+  @keyframes grow { from { transform: scaleX(0); } }
+  @keyframes badge { from { transform: scale(0.4); opacity: 0; } }
   @keyframes shimmer {
     0%, 100% { opacity: 1; }
     50% { opacity: 0.45; }
@@ -90,21 +109,25 @@
 :root.dark {
   color-scheme: dark;
 
-  --color-ink-950: #f6f6f7;
-  --color-ink-900: #e8e8ea;
-  --color-ink-800: #d2d2d6;
-  --color-ink-700: #b4b4ba;
-  --color-ink-500: #8a8a91;
-  --color-ink-400: #6a6a70;
-  --color-ink-300: #48484d;
-  --color-ink-200: #2e2e32;
-  --color-ink-100: #222226;
+  --color-ink-950: #f4f5f7;
+  --color-ink-900: #e6e8ec;
+  --color-ink-800: #cfd2d8;
+  --color-ink-700: #b0b5be;
+  --color-ink-600: #9ea4ae;
+  --color-ink-500: #8d939e;
+  --color-ink-400: #70767f;
+  --color-ink-300: #474c55;
+  --color-ink-200: #31353c;
+  --color-ink-100: #24272d;
+  --color-ink-50: #1c1e23;
 
-  --color-paper: #0c0c0e;
-  --color-surface: #151517;
-  --color-raised: #1b1b1e;
-  --color-line: #26262a;
-  --color-line-strong: #343438;
+  --color-ground: #0d0e10;
+
+  --color-paper: #1c1e23;
+  --color-surface: #16181c;
+  --color-raised: #1e2025;
+  --color-line: #282b31;
+  --color-line-strong: #383c44;
 
   --color-brand-700: #ffb560;
   --color-brand-600: #f7941d;
@@ -118,7 +141,9 @@
   --color-green-100: #14341f;
   --color-green-50: #0f2418;
 
+  --color-amber-800: #f5dc87;
   --color-amber-700: #f0d26e;
+  --color-amber-600: #d8b03a;
   --color-amber-500: #d8b03a;
   --color-amber-100: #322a0d;
   --color-red-700: #ff958a;
@@ -128,31 +153,38 @@
   --color-sky-500: #5aa0dd;
   --color-sky-100: #122b42;
 
+  --color-series-1: #d97a0c;
+  --color-series-2: #4a8df0;
+  --color-series-3: #1fa37a;
+  --color-series-4: #9d74e6;
+
   --color-backdrop: rgb(0 0 0 / 0.64);
 
   --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.28);
   --shadow-card: 0 1px 2px rgb(0 0 0 / 0.28), 0 10px 28px -18px rgb(0 0 0 / 0.55);
   --shadow-pop: 0 20px 50px -16px rgb(0 0 0 / 0.7), 0 0 0 1px rgb(255 255 255 / 0.04);
-  --shadow-sidebar: inset -1px 0 0 rgb(255 255 255 / 0.04);
 }
 
 @layer base {
   html {
     font-family: var(--font-sans);
-    background: var(--color-paper);
+    background: var(--color-ground);
     color: var(--color-ink-900);
+    /* Top bar, plus the sheet margin on desktop: what a full-height page must subtract. */
+    --shell-chrome: 3.5rem;
     color-scheme: light;
   }
   body {
     font-size: 14px;
     line-height: 1.55;
-    background: var(--color-paper);
+    background: var(--color-ground);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
   }
   ::selection { background: var(--color-brand-100); color: var(--color-ink-950); }
   :focus-visible { outline: 2px solid var(--color-brand-500); outline-offset: 2px; border-radius: 6px; }
+  @media (min-width: 64rem) { html { --shell-chrome: 4.5rem; } }
   .num { font-variant-numeric: tabular-nums; }
 
   * { scrollbar-width: thin; scrollbar-color: var(--color-ink-200) transparent; }
@@ -160,15 +192,93 @@
   *::-webkit-scrollbar-thumb { background: var(--color-ink-200); border-radius: 999px; border: 3px solid transparent; background-clip: content-box; }
   *::-webkit-scrollbar-thumb:hover { background-color: var(--color-ink-300); }
 
+  h1, h2, h3 { font-family: var(--font-display); }
+
   dialog[open] { animation: var(--animate-pop-in); }
+  dialog[open]::backdrop { animation: backdrop-in 0.2s ease-out both; }
   dialog::backdrop { background: var(--color-backdrop); backdrop-filter: blur(8px); }
 
   @media (prefers-reduced-motion: reduce) {
-    *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+    *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; transition-duration: 0.01ms !important; }
   }
 }
 
+@keyframes backdrop-in { from { opacity: 0; } }
+
 @layer components {
+  /* Bars grow from the side reading starts on. */
+  .grow-bar { transform-origin: left; animation: var(--animate-grow); }
+  [dir='rtl'] .grow-bar { transform-origin: right; }
+
+  /* Rows arrive one after another; from the tenth on they come together, so long lists never lag. */
+  .rows-in > * { animation: var(--animate-fade-in); animation-delay: 0.25s; }
+  .rows-in > :nth-child(1) { animation-delay: 0s; }
+  .rows-in > :nth-child(2) { animation-delay: 0.03s; }
+  .rows-in > :nth-child(3) { animation-delay: 0.06s; }
+  .rows-in > :nth-child(4) { animation-delay: 0.09s; }
+  .rows-in > :nth-child(5) { animation-delay: 0.12s; }
+  .rows-in > :nth-child(6) { animation-delay: 0.15s; }
+  .rows-in > :nth-child(7) { animation-delay: 0.18s; }
+  .rows-in > :nth-child(8) { animation-delay: 0.2s; }
+  .rows-in > :nth-child(9) { animation-delay: 0.22s; }
+
+  /* A component class, not utilities, so callers can size it: `field h-9 w-auto` works. */
+  .field {
+    display: block;
+    width: 100%;
+    padding: 8px 12px;
+    border: 1px solid var(--color-line-strong);
+    border-radius: 10px;
+    background-color: var(--color-surface);
+    color: var(--color-ink-950);
+    font-size: 13.5px;
+    transition: border-color 0.15s, box-shadow 0.15s;
+  }
+  .field::placeholder { color: var(--color-ink-400); }
+  .field:hover { border-color: var(--color-ink-300); }
+  .field:focus {
+    outline: none;
+    border-color: var(--color-brand-600);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-brand-500) 20%, transparent);
+  }
+  .field:disabled { cursor: not-allowed; background-color: var(--color-ink-100); color: var(--color-ink-500); }
+  select.field:not([multiple]) {
+    appearance: none;
+    padding-inline-end: 32px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%238b919c' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4.5 6.5 3.5 3.5 3.5-3.5'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 9px center;
+  }
+  [dir='rtl'] select.field:not([multiple]) { background-position: left 9px center; }
+
+  /* Sign-in motion: one entrance on load, then only in answer to the person. */
+  .login-logo svg { overflow: visible; }
+  .login-logo path { animation: login-frame 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+  .login-logo path:nth-child(1) { animation-name: login-dot; animation-delay: 0.35s; }
+  .login-logo path:nth-child(2) { --from: -90px, 90px; }
+  .login-logo path:nth-child(3) { --from: 90px, -90px; }
+  .login-photo { animation: login-settle 1.8s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+  .login-sheet { animation: login-rise 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+  .login-first > * { animation: login-rise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) 0.12s both; }
+  .login-first > * + * { animation-delay: 0.2s; }
+  .login-next, .login-back { animation: login-slide 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+  .login-next { --shift: 28px; }
+  .login-back { --shift: -28px; }
+  [dir='rtl'] .login-next { --shift: -28px; }
+  [dir='rtl'] .login-back { --shift: 28px; }
+  .login-pop { animation: login-pop 0.2s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+  .login-shake { animation: login-shake 0.32s ease-in-out; }
+  @keyframes login-settle { from { opacity: 0; transform: scale(1.08); } }
+  @keyframes login-frame { from { opacity: 0; transform: translate(var(--from)); } }
+  @keyframes login-dot { from { opacity: 0; transform: scale(0); } }
+  @keyframes login-rise { from { opacity: 0; transform: translateY(14px); } }
+  @keyframes login-slide { from { opacity: 0; transform: translateX(var(--shift)); } }
+  @keyframes login-pop { from { opacity: 0; transform: scale(0.6); } }
+  @keyframes login-shake { 25% { transform: translateX(-5px); } 50% { transform: translateX(4px); } 75% { transform: translateX(-2px); } }
+  @media (prefers-reduced-motion: reduce) {
+    .login-logo path, .login-first > * { animation-delay: 0s !important; }
+  }
+
   .chart .recharts-cartesian-grid line { stroke: var(--color-line); }
   .chart .recharts-cartesian-axis-tick-value { fill: var(--color-ink-400); font-size: 11px; }
   .chart .recharts-active-dot circle { stroke: var(--color-surface); }
@@ -186,7 +296,19 @@
     position: sticky;
     top: 0;
     z-index: 1;
-    background: color-mix(in srgb, var(--color-paper) 88%, var(--color-surface));
-    backdrop-filter: blur(10px);
+    background: var(--color-surface);
   }
+}
+
+/* On a phone a table row becomes a block: first cell as its title, the rest as label and value.
+   Outside any layer on purpose: it must override the padding and width utilities on cells. */
+@media (max-width: 39.99rem) {
+  .stack-table, .stack-table tbody { display: block; }
+  .stack-table thead { display: none; }
+  .stack-table tr { display: block; padding: 14px 20px; }
+  .stack-table td:not(.hidden) { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: auto; max-width: none; padding: 5px 0; text-align: end; }
+  .stack-table td[data-label]::before { content: attr(data-label); flex-shrink: 0; font-size: 12.5px; color: var(--color-ink-500); }
+  .stack-table td:first-child:not(.hidden) { justify-content: flex-start; text-align: start; font-weight: 500; }
+  .stack-table td:first-child::before { content: none; }
+  .stack-table td:empty { display: none; }
 }

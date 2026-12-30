@@ -71,11 +71,11 @@ export function DataTable<T>({
         <PaneFill className="min-h-[320px]"><Empty icon={emptyIcon} message={empty} description={emptyHint} /></PaneFill>
       ) : (
         <div className="overflow-x-auto bg-surface">
-          <table className="data-table w-full text-[13.5px]">
+          <table className="data-table stack-table w-full text-[13.5px]">
             <thead className="border-b border-line text-[11.5px] text-ink-500">
               <tr>{columns.map((c) => <th key={c.key} scope="col" className={cn(CELL, 'whitespace-nowrap py-3 text-start font-medium', c.className)}>{c.header}</th>)}</tr>
             </thead>
-            <tbody className={cn('divide-y divide-line border-b border-line transition-opacity', query.isFetching && 'opacity-70')}>
+            <tbody className={cn('rows-in divide-y divide-line border-b border-line transition-opacity', query.isFetching && 'opacity-70')}>
               {rows.map((row) => {
                 const key = rowKey(row);
                 const isSelected = selected !== undefined && selected !== null && String(selected) === String(key);
@@ -87,10 +87,10 @@ export function DataTable<T>({
                     aria-selected={onRowClick ? isSelected : undefined}
                     className={cn(
                       'bg-surface',
-                      onRowClick && 'cursor-pointer outline-none transition-colors hover:bg-paper focus-visible:bg-paper',
+                      onRowClick && 'cursor-pointer outline-none transition-colors hover:bg-paper focus-visible:bg-paper focus-visible:shadow-[inset_0_0_0_2px_var(--color-brand-500)]',
                       isSelected && 'bg-brand-50/70 hover:bg-brand-50',
                     )}>
-                    {columns.map((c) => <td key={c.key} className={cn(CELL, 'py-3.5 align-middle', c.className)}>{c.cell(row)}</td>)}
+                    {columns.map((c) => <td key={c.key} data-label={typeof c.header === 'string' && c.header ? c.header : undefined} className={cn(CELL, 'py-3.5 align-middle', c.className)}>{c.cell(row)}</td>)}
                   </tr>
                 );
               })}

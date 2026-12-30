@@ -100,7 +100,7 @@ export function Kbd({ children, onBrand }: { children: ReactNode; onBrand?: bool
   return (
     <kbd dir="ltr" className={cn(
       'ms-1 hidden h-5 min-w-5 place-items-center rounded-[5px] px-1 font-sans text-[10.5px] font-medium leading-none lg:inline-grid',
-      onBrand ? 'bg-white/20 text-white' : 'border border-line-strong bg-paper text-ink-500',
+      onBrand ? 'bg-night-950/10 text-night-950' : 'border border-line-strong bg-paper text-ink-500',
     )}>{children}</kbd>
   );
 }

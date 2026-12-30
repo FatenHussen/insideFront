@@ -7,7 +7,7 @@ import { inputClass } from './Dialog';
 
 /** A row of list filters under the page header. */
 export function FilterBar({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn('flex flex-wrap items-center gap-2 border-b border-line bg-surface py-3.5', GUTTER, className)}>{children}</div>;
+  return <div className={cn('flex flex-wrap items-center gap-2 border-b border-line py-3', GUTTER, className)}>{children}</div>;
 }
 
 /** Search box that reports its value after the user pauses typing (debounced). */
@@ -37,7 +37,7 @@ export function FilterSelect<T extends string>({ value, onChange, options, allLa
 }) {
   const { t } = useTranslation();
   return (
-    <select aria-label={label} title={label} className={cn(inputClass, 'h-9 w-auto py-0 pe-8', className)} value={value} onChange={(e) => onChange(e.target.value as T | '')}>
+    <select aria-label={label} title={label} className={cn(inputClass, 'h-9 w-auto py-0', className)} value={value} onChange={(e) => onChange(e.target.value as T | '')}>
       <option value="">{allLabel ?? `${label}: ${t('ui.all')}`}</option>
       {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
     </select>

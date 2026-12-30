@@ -43,7 +43,7 @@ export function TextArea({ className, ...rest }: TextareaHTMLAttributes<HTMLText
 }
 
 export function Select({ className, children, ...rest }: SelectHTMLAttributes<HTMLSelectElement> & { children: ReactNode }) {
-  return <select className={cn(inputClass, 'pe-8', className)} {...rest}>{children}</select>;
+  return <select className={cn(inputClass, className)} {...rest}>{children}</select>;
 }
 
 /** On/off switch with a label (e.g. `is_active`). */

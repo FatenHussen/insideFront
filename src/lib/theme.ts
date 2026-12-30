@@ -22,7 +22,9 @@ export const useTheme = create<{ theme: Theme; toggle: () => void }>((set, get) 
   theme: first,
   toggle: () => {
     const next: Theme = get().theme === 'dark' ? 'light' : 'dark';
-    apply(next);
+    // Cross-fade the whole page where the browser can; otherwise switch at once.
+    if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(() => apply(next));
+    else apply(next);
     try { localStorage.setItem(STORAGE_KEY, next); } catch { /* storage unavailable */ }
     set({ theme: next });
   },

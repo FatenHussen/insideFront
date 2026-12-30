@@ -118,7 +118,7 @@ type ListFilters = { reference?: string; unassigned?: true; noResponse?: true };
 function FilterChip({ active, onClick, children }: { active: boolean; onClick: () => void; children: ReactNode }) {
   return (
     <button type="button" aria-pressed={active} onClick={onClick}
-      className={cn('inline-flex h-7 items-center gap-1 rounded-full border px-2.5 text-xs font-medium transition-colors',
+      className={cn('inline-flex h-8 items-center gap-1.5 rounded-[10px] border px-2.5 text-xs font-medium transition-colors',
         active ? 'border-brand-600 bg-brand-50 text-brand-700' : 'border-line-strong bg-surface text-ink-600 hover:bg-ink-50')}>
       {children}
     </button>
@@ -158,7 +158,7 @@ function RequestList({ scope, status, filters, selectedId }: { scope: Scope; sta
         {scope === 'inbox' ? <span className="font-medium text-ink-700">{t('requests.scopes.inbox')}</span> : (
           <select aria-label={t('requests.statusFilter')} value={status ?? ''}
             onChange={(e) => setParam('status', e.target.value || undefined)}
-            className="h-7 rounded-md border border-line-strong bg-surface px-2 text-xs font-medium text-ink-800 focus:border-brand-600 focus:outline-none">
+            className="field h-8 w-auto py-0 text-xs font-medium">
             <option value="">{t('requests.anyStatus')}</option>
             {REQUEST_STATUSES.map((s) => <option key={s} value={s}>{t(`requests.statuses.${s}`)}</option>)}
           </select>
@@ -168,12 +168,12 @@ function RequestList({ scope, status, filters, selectedId }: { scope: Scope; sta
           {q.data && <Pager meta={q.data.meta} onChange={setPage} disabled={q.isFetching} />}
         </span>
       </PaneToolbar>
-      <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2">
+      <div className="flex flex-wrap items-center gap-2 border-b border-line px-5 py-2.5 sm:px-7 xl:px-9">
         <form className="min-w-32 flex-1" onSubmit={(e) => { e.preventDefault(); setParam('ref', ref.trim() || undefined); }}>
           <input type="search" dir="ltr" value={ref} maxLength={32} aria-label={t('requests.referenceFilter')}
             placeholder={t('requests.referenceFilter')}
             onChange={(e) => { setRef(e.target.value); if (!e.target.value) setParam('ref', undefined); }}
-            className="h-7 w-full rounded-md border border-line-strong bg-surface px-2 text-xs text-ink-800 placeholder:text-ink-400 focus:border-brand-600 focus:outline-none" />
+            className="field h-8 px-2.5 py-0 text-xs" />
         </form>
         {scope !== 'mine' && (
           <FilterChip active={!!filters.unassigned} onClick={() => setParam('unassigned', filters.unassigned ? undefined : '1')}>
@@ -186,7 +186,7 @@ function RequestList({ scope, status, filters, selectedId }: { scope: Scope; sta
       </div>
       {q.isPending ? <SkeletonList rows={7} /> : q.isError ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> :
         !q.data.data.length ? <Empty icon={<Inbox />} className="min-h-80" /> : (
-          <ul className={cn('divide-y divide-line border-b border-line', q.isPlaceholderData && 'opacity-60')}>
+          <ul className={cn('rows-in divide-y divide-line border-b border-line', q.isPlaceholderData && 'opacity-60')}>
             {q.data.data.map((r) => {
               const selected = selectedId === r.id;
               return (
@@ -197,10 +197,10 @@ function RequestList({ scope, status, filters, selectedId }: { scope: Scope; sta
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <div className="truncate text-[13.5px] font-medium text-ink-950">{title(r)}</div>
-                        <div className="num mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-ink-500">
+                        <div className="num mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-ink-500">
                           <bdi className="font-medium text-ink-700">{r.reference}</bdi>
-                          <span aria-hidden className="text-ink-300">•</span><PersonName name={r.seeker.display_name} role="seeker" />
-                          <span aria-hidden className="text-ink-300">•</span><bdi>{fmtRelative(r.created_at)}</bdi>
+                          <PersonName name={r.seeker.display_name} role="seeker" />
+                          <bdi>{fmtRelative(r.created_at)}</bdi>
                         </div>
                       </div>
                       <div className="flex shrink-0 flex-col items-end gap-1">

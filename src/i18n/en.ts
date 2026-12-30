@@ -70,8 +70,10 @@ export const en: Messages = {
     reload: 'Reload the panel',
   },
   login: {
-    title: 'Inside team sign-in', subtitle: 'Internal control panel — authorised members only',
+    title: 'Sign in', subtitle: 'The Inside team control panel, for authorised members only.',
     login: 'Username or email', password: 'Password', submit: 'Continue',
+    showPassword: 'Show password', hidePassword: 'Hide password', capsLock: 'Caps Lock is on',
+    steps: { account: 'Account', verify: 'Verification' },
     otp: 'Verification code',
     enroll: {
       title: 'Set up two-factor sign-in', hint: 'Scan the code with an authenticator app (Google Authenticator or similar), then enter the code it shows.',
@@ -85,6 +87,7 @@ export const en: Messages = {
     recoveryCode: 'Recovery code', recoveryHint: 'One of your saved 32-character recovery codes',
     useRecovery: 'I can’t use my authenticator app', useAuthenticator: 'Use the authenticator app',
     errors: {
+      loginRequired: 'Enter your username or email.', passwordRequired: 'Enter your password.',
       credentials: 'Incorrect username or password.',
       code: 'The verification code is wrong or has expired.',
       recovery: 'The recovery code is wrong or was already used.',
@@ -92,10 +95,7 @@ export const en: Messages = {
     sessionExpired: 'Your session ended after inactivity or expired. Please sign in again.',
     challengeExpired: 'The verification step timed out (5 minutes). Enter your details again.',
     demo: 'Demo accounts (password: password, any 6-digit code)', demoNew: 'New member (MFA setup)',
-    back: 'Use a different account', step: 'Step {{n}} of 2', secure: 'Protected by two-factor sign-in and full access logging',
-    heroTitle: 'The trusted broker between seekers, owners and offices in Damascus.',
-    heroBody: 'Every listing reviewed, every office verified, every request followed through to the deal.',
-    statRequests: 'real requests targeted', statOffices: 'paying offices',
+    back: 'Use a different account', secure: 'Protected by two-factor sign-in and full access logging',
   },
   kpis: {
     title: 'Overview', subtitle: 'Programme targets, period statistics, and live counts',

@@ -30,7 +30,7 @@ export function Dialog({ open, onClose, title, description, children, footer, si
     >
       <div className="flex items-start justify-between gap-4 px-6 pb-2 pt-5">
         <div>
-          <h2 className="text-[16px] font-semibold text-ink-950">{title}</h2>
+          <h2 className="font-display text-[17px] font-semibold text-ink-950">{title}</h2>
           {description && <p className="mt-1 text-[13px] text-ink-500">{description}</p>}
         </div>
         <button type="button" onClick={onClose} aria-label={t('common.close')}
@@ -39,7 +39,7 @@ export function Dialog({ open, onClose, title, description, children, footer, si
         </button>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-5 pt-2">{children}</div>
-      {footer && <div className="flex justify-end gap-2 border-t border-line bg-ink-100/40 px-6 py-3.5">{footer}</div>}
+      {footer && <div className="flex justify-end gap-2 border-t border-line bg-paper px-6 py-3.5">{footer}</div>}
     </dialog>
   );
 }
@@ -56,9 +56,5 @@ export function Field({ label, error, hint, children, className }: { label: stri
   );
 }
 
-export const inputClass = cn(
-  'block w-full rounded-[10px] border border-line-strong bg-surface px-3 py-2 text-[13.5px] text-ink-950 shadow-[var(--shadow-xs)]',
-  'placeholder:text-ink-400 transition-[border-color,box-shadow] duration-150 hover:border-ink-300',
-  'focus:border-brand-600 focus:outline-none focus:ring-[3px] focus:ring-brand-600/15',
-  'disabled:cursor-not-allowed disabled:bg-ink-100 disabled:text-ink-500',
-);
+/** Inputs, selects and textareas. Styled in index.css; add utilities to resize one. */
+export const inputClass = 'field';

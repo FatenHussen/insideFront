@@ -111,7 +111,7 @@ function TaskTable({ queue }: { queue: TaskQueue }) {
                     <th className={cn(CELL, 'w-10 py-2.5')}><span className="sr-only">{t('common.open')}</span></th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-line border-b border-line">
+                <tbody className="rows-in divide-y divide-line border-b border-line">
                   {items.map((item) => {
                     const href = `/review/${queue}/${item.id}`;
                     return (
