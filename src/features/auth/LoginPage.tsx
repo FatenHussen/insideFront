@@ -3,7 +3,7 @@ import { Navigate, useNavigate } from 'react-router-dom';
 import { useMutation } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { QRCodeSVG } from 'qrcode.react';
-import { AlertTriangle, ArrowLeft, Check, Copy, Eye, EyeOff, Languages, Lock, Moon, Sun } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Check, Copy, Eye, EyeOff, Languages, Lock } from 'lucide-react';
 import { api, ApiError } from '@/api';
 import type { AccessGrant, LoginChallenge, MfaEnrollment, MfaProof } from '@/domain/types';
 import { Button } from '@/components/ui/Button';
@@ -13,7 +13,6 @@ import { Avatar } from '@/components/ui/Avatar';
 import { useSession } from './sessionStore';
 import { env } from '@/config/env';
 import { setLanguage } from '@/i18n';
-import { useTheme } from '@/lib/theme';
 import { cn } from '@/lib/cn';
 // Damascus and Mount Qasioun at night, by Wurzelgnohm (CC0):
 // https://commons.wikimedia.org/wiki/File:Jabal_Qasioun_at_Night.JPG
@@ -41,7 +40,6 @@ export function LoginPage() {
   const token = useSession((s) => s.token);
   const ended = useSession((s) => s.ended);
   const signIn = useSession((s) => s.signIn);
-  const { theme, toggle } = useTheme();
   const [step, setStep] = useState<Step>({ kind: 'credentials' });
   const [notice, setNotice] = useState<string | null>(ended === 'expired' ? t('login.sessionExpired') : null);
   /** False until the first step change: the page entrance plays once, step slides after that. */
@@ -83,10 +81,6 @@ export function LoginPage() {
             className="flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium text-white/85 transition-colors hover:bg-white/15 hover:text-white">
             <Languages className="size-4" aria-hidden />{t('common.language')}
           </button>
-          <button type="button" onClick={toggle} aria-label={t('common.toggleTheme')}
-            className="grid size-9 place-items-center rounded-lg text-white/85 transition-colors hover:bg-white/15 hover:text-white">
-            {theme === 'dark' ? <Sun className="size-4" /> : <Moon className="size-4" />}
-          </button>
         </div>
       </header>
 
@@ -125,7 +119,7 @@ export function LoginPage() {
             {step.kind === 'recovery' && <RecoveryCodes grant={step.grant} onContinue={() => finish(step.grant)} />}
 
             {env.apiMode === 'mock' && step.kind === 'credentials' && (
-              <div className="mt-8 rounded-xl bg-paper p-4">
+              <div className="mt-8 rounded-xl bg-white/6 p-4">
                 <p className="mb-3 text-xs text-ink-500">{t('login.demo')}</p>
                 <div className="flex flex-wrap gap-1.5">
                   {DEMO.map((d) => {
@@ -135,7 +129,7 @@ export function LoginPage() {
                       <button key={d.login} type="button" onClick={() => { setLogin(d.login); setPassword('password'); }}
                         className={cn(
                           'flex h-8 items-center gap-2 rounded-full border ps-1 pe-3 text-[12.5px] transition-colors',
-                          picked ? 'border-brand-600/40 bg-brand-50 text-brand-700' : 'border-line bg-surface text-ink-700 hover:border-ink-300 hover:text-ink-950',
+                          picked ? 'border-brand-600/40 bg-brand-50 text-brand-700' : 'border-line bg-white/8 text-ink-700 hover:border-ink-300 hover:text-ink-950',
                         )}>
                         <Avatar name={label} size="xs" className="size-6" />{label}
                       </button>
@@ -217,7 +211,7 @@ function EnrollStep({ challenge, onError, onBack, onDone }: {
 
   return (
     <form onSubmit={submit} className="space-y-5">
-      <div className="flex flex-col items-center gap-3 rounded-xl border border-line bg-surface p-5">
+      <div className="flex flex-col items-center gap-3 rounded-xl border border-line bg-white/8 p-5">
         {secret ? (
           <>
             <div className="rounded-lg bg-white p-3"><QRCodeSVG value={secret.provisioningUri} size={148} marginSize={0} title={t('login.enroll.qr')} /></div>
@@ -307,7 +301,7 @@ function RecoveryCodes({ grant, onContinue }: { grant: AccessGrant; onContinue: 
 
   return (
     <div className="space-y-5">
-      <ol dir="ltr" className="grid grid-cols-1 gap-1.5 rounded-xl border border-line bg-surface p-4 font-mono text-[12.5px] text-ink-900 sm:grid-cols-2">
+      <ol dir="ltr" className="grid grid-cols-1 gap-1.5 rounded-xl border border-line bg-white/8 p-4 font-mono text-[12.5px] text-ink-900 sm:grid-cols-2">
         {codes.map((c) => <li key={c} className="select-all break-all">{c}</li>)}
       </ol>
       <Button type="button" className="w-full" onClick={copy}>{copied ? <Check /> : <Copy />}{copied ? t('login.recovery.copied') : t('login.recovery.copy')}</Button>
@@ -364,20 +358,20 @@ function TextField({ label, error, hint, action, ...input }: {
   );
 }
 
-/** The white sheet. It follows its content's height smoothly as steps and messages change. */
+/** The glass sheet over the photo. It follows its content's height smoothly as steps and messages change. */
 function Sheet({ children }: { children: ReactNode }) {
   const content = useRef<HTMLDivElement>(null);
   const [height, setHeight] = useState<number>();
   useEffect(() => {
     const el = content.current;
     if (!el) return;
-    const observer = new ResizeObserver(() => setHeight(el.offsetHeight));
+    const observer = new ResizeObserver(() => setHeight(el.offsetHeight + 2));
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
   return (
     <div style={{ height }}
-      className="login-sheet w-full max-w-[460px] overflow-hidden rounded-2xl rounded-ss-[40px] bg-surface shadow-[var(--shadow-pop)] transition-[height] duration-300 ease-out">
+      className="login-sheet on-photo w-full max-w-[460px] overflow-hidden rounded-2xl rounded-ss-[40px] border border-white/15 bg-night-950/55 backdrop-blur-xl shadow-[var(--shadow-pop)] transition-[height] duration-300 ease-out">
       <div ref={content} className="p-6 sm:p-10">{children}</div>
     </div>
   );
@@ -436,7 +430,7 @@ function OtpInput({ value, onChange, invalid }: { value: string; onChange: (v: s
           const active = focused && (i === value.length || (i === 5 && value.length === 6));
           return (
             <div key={i} className={cn(
-              'num grid h-13 place-items-center rounded-xl border bg-surface text-xl font-semibold text-ink-950 shadow-[var(--shadow-xs)] transition-[border-color,box-shadow] duration-150',
+              'num grid h-13 place-items-center rounded-xl border bg-white/8 text-xl font-semibold text-ink-950 shadow-[var(--shadow-xs)] transition-[border-color,box-shadow] duration-150',
               invalid ? 'border-red-700/40' : active ? 'border-brand-500 ring-[3px] ring-brand-500/20' : value[i] ? 'border-brand-500 text-brand-600' : 'border-line-strong',
             )}>
               {value[i] ? <span className="login-pop">{value[i]}</span> : (active ? <span className="h-5 w-px animate-pulse bg-brand-500" /> : '')}
