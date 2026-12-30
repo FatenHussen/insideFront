@@ -11,7 +11,8 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { TabLinks } from '@/components/ui/Tabs';
 import { FilterBar, FilterSelect } from '@/components/ui/Filters';
 import { DataTable } from '@/components/ui/DataTable';
-import { Badge } from '@/components/ui/Badge';
+import { StageTrack } from '@/components/ui/StageTrack';
+import { Badge, type Tone } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { ErrorState, Loading } from '@/components/ui/States';
@@ -62,12 +63,14 @@ function Queue() {
           { key: 'ref', header: t('services.cols.reference'), cell: (r) => <span className="num font-medium">{r.reference}</span> },
           { key: 'type', header: t('services.cols.type'), cell: (r) => i18n.language === 'en' ? r.service_type.name_en : r.service_type.name_ar },
           { key: 'who', header: t('services.cols.requester'), cell: (r) => <PersonName name={r.requester.display_name} role="customer" phoneMasked={r.requester.phone_masked} /> },
-          { key: 'status', header: t('ui.status'), cell: (r) => <Badge>{i18n.language === 'en' ? r.status_label_en : r.status_label_ar}</Badge> },
+          { key: 'status', header: t('ui.status'), cell: (r) => <Badge dot tone={STATUS_TONE[r.status]}>{i18n.language === 'en' ? r.status_label_en : r.status_label_ar}</Badge> },
           { key: 'asg', header: t('ui.assignTo'), cell: (r) => r.assigned_staff?.full_name ?? t('ui.unassigned') },
         ]} />
     </>
   );
 }
+
+const STATUS_TONE: Record<ServiceStatus, Tone> = { new: 'sky', contacted: 'amber', scheduled: 'amber', executed: 'green', cancelled: 'neutral' };
 
 function ServiceDetail({ id }: { id: string }) {
   const { t, i18n } = useTranslation();
@@ -88,7 +91,7 @@ function ServiceDetail({ id }: { id: string }) {
   const row = q.data;
   return (
     <>
-      <PageHeader title={row.reference} subtitle={i18n.language === 'en' ? row.service_type.name_en : row.service_type.name_ar}
+      <PageHeader back="/services" title={row.reference} meta={<Badge dot tone={STATUS_TONE[row.status]}>{i18n.language === 'en' ? row.status_label_en : row.status_label_ar}</Badge>} subtitle={i18n.language === 'en' ? row.service_type.name_en : row.service_type.name_ar}
         actions={
           <>
             {can(permissions, 'service_requests.update') && !row.assigned_staff && <Button size="sm" loading={claim.isPending} onClick={() => claim.mutate()}>{t('services.claim')}</Button>}
@@ -98,13 +101,15 @@ function ServiceDetail({ id }: { id: string }) {
             ))}
           </>
         } />
-      <div className={cn('grid gap-4 py-5 sm:grid-cols-2', GUTTER)}>
-        <Prop label={t('ui.status')}>{i18n.language === 'en' ? row.status_label_en : row.status_label_ar}</Prop>
+      <StageTrack label={t('ui.status')} current={row.status}
+        steps={(['new', 'contacted', 'scheduled', 'executed'] as const).map((key) => ({ key, label: t(`services.status.${key}`) }))} />
+      <dl className={cn('grid gap-x-10 py-6 sm:grid-cols-2', GUTTER)}>
+        <Prop label={t('ui.assignTo')}>{row.assigned_staff?.full_name ?? t('ui.unassigned')}</Prop>
         <Prop label={t('services.cols.requester')}><PersonName name={row.requester.display_name} role="customer" /></Prop>
         <Prop label={t('services.phone')}><MaskedPhone masked={row.requester.phone_masked} onReveal={(purpose) => api.services.revealPhone(id, purpose)} /></Prop>
         <Prop label={t('ui.createdAt')}>{fmtDateTime(row.created_at)}</Prop>
         {row.note && <Prop label={t('common.note')}>{row.note}</Prop>}
-      </div>
+      </dl>
       <AssignDialog open={assign} onClose={() => setAssign(false)} eligible={['service_requests.view', 'service_requests.view_all']}
         currentId={row.assigned_staff?.id} loading={assignMut.isPending} error={assignMut.error} onAssign={(staffId) => assignMut.mutate(staffId)} />
       <ConfirmDialog open={!!next} onClose={() => setNext(null)} title={next ? t(`services.status.${next}`) : ''}

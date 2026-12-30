@@ -76,7 +76,7 @@ export function Block({ title, aside, children, className }: { title: ReactNode;
   return (
     <section className={cn('border-b border-line py-5', GUTTER, className)}>
       <div className="mb-3 flex items-center justify-between gap-3">
-        <h2 className="text-[13.5px] font-semibold text-ink-950">{title}</h2>
+        <h2 className="text-[14.5px] font-semibold text-ink-950">{title}</h2>
         {aside}
       </div>
       {children}

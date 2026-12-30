@@ -48,14 +48,14 @@ function AuthPane() {
   return (
     <>
       <SettingsHeader title={t('settings.tabs.auth')} />
-      <form className={cn('max-w-lg space-y-4 py-6', GUTTER)} onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
+      <form className={cn('grid max-w-4xl gap-x-6 gap-y-5 py-7 sm:grid-cols-2', GUTTER)} onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
         {keys.map((key) => (
           <Field key={key} label={t(`settings.auth.${key}`, { defaultValue: key })}>
             <input className={inputClass} type="number" disabled={!canManage} value={Number(values[key])}
               onChange={(e) => setForm({ ...values, [key]: Number(e.target.value) })} />
           </Field>
         ))}
-        {canManage && <Button type="submit" loading={save.isPending}>{t('common.save')}</Button>}
+        {canManage && <div className="sm:col-span-2"><Button type="submit" variant="primary" disabled={!form} loading={save.isPending}>{t('common.save')}</Button></div>}
       </form>
     </>
   );
@@ -78,11 +78,11 @@ function RequestSettingsPane() {
   return (
     <>
       <SettingsHeader title={t('settings.tabs.requests')} />
-      <form className={cn('max-w-lg space-y-4 py-6', GUTTER)} onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
+      <form className={cn('max-w-lg space-y-5 py-7', GUTTER)} onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
         <Field label={t('settings.matchMargin')}>
           <input className={inputClass} type="number" disabled={!canManage} value={value} onChange={(e) => setMargin(Number(e.target.value))} />
         </Field>
-        {canManage && <Button type="submit" loading={save.isPending}>{t('common.save')}</Button>}
+        {canManage && <Button type="submit" variant="primary" disabled={margin === null} loading={save.isPending}>{t('common.save')}</Button>}
       </form>
     </>
   );

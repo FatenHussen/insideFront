@@ -18,7 +18,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { ErrorState, Loading } from '@/components/ui/States';
 import { Banner, Prop } from '@/components/ui/Section';
 import { cn } from '@/lib/cn';
-import { BackLink, Block, PermissionGroups, TeamHeader, groupByModule } from './shared';
+import { Block, PermissionGroups, TeamHeader, groupByModule } from './shared';
 
 const roleLabel = (t: TFunction, name: string) => t(`roles.${name}`, { defaultValue: name });
 
@@ -42,7 +42,7 @@ export function Roles() {
               <bdi dir="ltr" className="num text-xs text-ink-500">{r.name}</bdi>
             </div>
           ) },
-          { key: 'kind', header: '', cell: (r) => <Badge tone={r.is_built_in ? 'ink' : 'neutral'}>{r.is_built_in ? t('team.builtIn') : t('team.custom')}</Badge> },
+          { key: 'kind', header: '', cell: (r) => <Badge tone={r.is_built_in ? 'neutral' : 'brand'}>{r.is_built_in ? t('team.builtIn') : t('team.custom')}</Badge> },
           { key: 'n', header: t('team.cols.staffCount'), cell: (r) => <span className="num">{r.staff_count ?? '—'}</span> },
           { key: 'p', header: t('team.cols.permissions'), cell: (r) => <span className="num text-ink-700">{r.permissions.length}</span> },
         ]} />
@@ -129,9 +129,8 @@ export function RoleDetail({ id }: { id: string }) {
 
   return (
     <>
-      <BackLink to="/team/roles" />
-      <PageHeader title={roleLabel(t, role.name)} subtitle={role.name}
-        meta={<Badge tone={role.is_built_in ? 'ink' : 'neutral'}>{role.is_built_in ? t('team.builtIn') : t('team.custom')}</Badge>}
+      <PageHeader back="/team/roles" title={roleLabel(t, role.name)} subtitle={role.name}
+        meta={<Badge tone={role.is_built_in ? 'neutral' : 'brand'}>{role.is_built_in ? t('team.builtIn') : t('team.custom')}</Badge>}
         actions={manage && !role.is_built_in ? (
           <>
             <Button size="sm" onClick={() => setRenaming(true)}><Pencil />{t('team.roles.rename')}</Button>

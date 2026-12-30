@@ -1,12 +1,9 @@
 /** Small building blocks shared by the content screens (tabs, back link, checkbox groups, debounce). */
 import { useEffect, useState, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { can } from '@/domain/rbac';
 import { usePermissions } from '@/features/auth/sessionStore';
 import { TabLinks } from '@/components/ui/Tabs';
-import { GUTTER } from '@/components/ui/Section';
 import type { Tone } from '@/components/ui/Badge';
 import type { BannerStatus, CampaignStatus } from '@/api/modules/content';
 import { errorFor } from '@/components/ui/Form';
@@ -39,17 +36,6 @@ export function contentTabs(t: Translate, permissions: readonly string[]) {
 export function ContentTabs() {
   const { t } = useTranslation();
   return <TabLinks items={contentTabs(t, usePermissions())} />;
-}
-
-export function BackLink({ to }: { to: string }) {
-  const { t } = useTranslation();
-  return (
-    <div className={cn('py-6', GUTTER)}>
-      <Link to={to} className="inline-flex items-center gap-1.5 text-[13px] font-medium text-ink-500 hover:text-ink-900">
-        <ArrowLeft className="size-3.5 rtl:-scale-x-100" aria-hidden />{t('common.back')}
-      </Link>
-    </div>
-  );
 }
 
 export const bannerTone: Record<BannerStatus, Tone> = { live: 'green', scheduled: 'sky', inactive: 'neutral', expired: 'amber' };

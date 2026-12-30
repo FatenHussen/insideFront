@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { ArrowRight, Check, Lock, LockOpen, MessageSquareWarning, TrendingUp, X } from 'lucide-react';
+import { Check, Lock, LockOpen, MessageSquareWarning, TrendingUp, X } from 'lucide-react';
 import { api } from '@/api';
 import { ApiError } from '@/api/errors';
 import { REVIEW_SUBJECTS, type Decision, type InvestmentReview, type ReviewTaskDetail } from '@/api/modules/investments';
@@ -136,13 +136,10 @@ export function ReviewTaskPage({ id }: { id: string }) {
 
   return (
     <>
-      <PageHeader title={title} subtitle={`${label('subject', task.subject_type)} · ${t('investments.submissionN', { n: task.submission_version ?? 1 })} · ${fmtDateTime(task.submitted_at)}`}
+      <PageHeader back="/investment/reviews" title={title} subtitle={`${label('subject', task.subject_type)} · ${t('investments.submissionN', { n: task.submission_version ?? 1 })} · ${fmtDateTime(task.submitted_at)}`}
         meta={<InvestmentBadge status={task.status} />}
         actions={
           <>
-            <Link to="/investment/reviews" className="inline-flex h-8 items-center gap-1.5 rounded-[10px] px-3 text-[13px] font-medium text-ink-700 hover:bg-ink-100">
-              <ArrowRight className="size-3.5 ltr:rotate-180" aria-hidden />{t('common.back')}
-            </Link>
             {open && !mine && (
               <Button size="sm" variant="primary" loading={claim.isPending} disabled={lockedByOther} onClick={() => claim.mutate()}>
                 <Lock />{t('investments.claim')}

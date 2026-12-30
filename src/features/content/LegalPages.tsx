@@ -20,7 +20,7 @@ import { Banner as Notice, GUTTER, Prop, Section, SectionHeader } from '@/compon
 import { ErrorState, Loading } from '@/components/ui/States';
 import { fmtDateTime } from '@/lib/format';
 import { cn } from '@/lib/cn';
-import { BackLink, ContentTabs, LANGS, langLabel, langProps, type Translate } from './kit';
+import { ContentTabs, LANGS, langLabel, langProps, type Translate } from './kit';
 
 const QUERY_KEY = ['legal-pages'];
 const FIELDS = ['type', 'version', 'title_ar', 'title_en', 'body_ar', 'body_en'];
@@ -112,7 +112,7 @@ export function LegalPageDetail({ id }: { id: string }) {
 
   return (
     <>
-      <PageHeader icon={ScrollText} title={`${t(`content.legal.types.${doc.type}`)} · ${doc.version}`} subtitle={doc.title_ar}
+      <PageHeader back={`/content/legal?type=${doc.type}`} icon={ScrollText} title={`${t(`content.legal.types.${doc.type}`)} · ${doc.version}`} subtitle={doc.title_ar}
         meta={siblings.data && <StatusBadge page={doc} currentId={siblings.data.current[doc.type]} t={t} />}
         actions={
           <>
@@ -156,7 +156,6 @@ export function LegalPageDetail({ id }: { id: string }) {
           </Section>
         );
       })}
-      <BackLink to={`/content/legal?type=${doc.type}`} />
 
       {dialog === 'edit' && <LegalEditor type={doc.type} doc={doc} onClose={close} />}
       {dialog === 'copy' && (

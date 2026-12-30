@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { ArrowRight, FilePlus, Pencil, Plus, Send, Trash2, TrendingUp, Users } from 'lucide-react';
+import { FilePlus, Pencil, Plus, Send, Trash2, TrendingUp, Users } from 'lucide-react';
 import { api } from '@/api';
 import { INVESTMENT_STATUSES, type InvestmentOpportunity } from '@/api/modules/investments';
 import { can } from '@/domain/rbac';
@@ -107,12 +107,9 @@ export function OpportunityDetail({ id }: { id: string }) {
 
   return (
     <>
-      <PageHeader title={o.title} subtitle={`${label('oppKind', o.kind)} · ${label('publisherType', o.publisher_type)}`} meta={<InvestmentBadge status={o.status} />}
+      <PageHeader back="/investment/opportunities" title={o.title} subtitle={`${label('oppKind', o.kind)} · ${label('publisherType', o.publisher_type)}`} meta={<InvestmentBadge status={o.status} />}
         actions={
           <>
-            <Link to="/investment/opportunities" className="inline-flex h-8 items-center gap-1.5 rounded-[10px] px-3 text-[13px] font-medium text-ink-700 hover:bg-ink-100">
-              <ArrowRight className="size-3.5 ltr:rotate-180" aria-hidden />{t('common.back')}
-            </Link>
             {can(permissions, 'investment_interests.export') && (
               <Link to={`/investment/interests?opportunity=${o.id}`}
                 className="inline-flex h-8 items-center gap-1.5 rounded-[10px] border border-line-strong bg-surface px-3 text-[13px] font-medium text-ink-900 hover:bg-ink-100/60">

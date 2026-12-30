@@ -7,6 +7,7 @@ import { api } from '@/api';
 import type { Customer } from '@/api/modules/team';
 import { can } from '@/domain/rbac';
 import { usePermissions } from '@/features/auth/sessionStore';
+import { Avatar } from '@/components/ui/Avatar';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { FilterBar, FilterSelect, SearchInput } from '@/components/ui/Filters';
 import { DataTable } from '@/components/ui/DataTable';
@@ -19,7 +20,7 @@ import { Banner, Prop } from '@/components/ui/Section';
 import { MaskedPhone } from '@/components/domain/MaskedPhone';
 import { PersonName } from '@/components/domain/PersonName';
 import { fmtDate, fmtDateTime } from '@/lib/format';
-import { BackLink, Block, CustomerStatusBadge, TeamHeader } from './shared';
+import { Block, CustomerStatusBadge, TeamHeader } from './shared';
 
 /* ---------------------------------------------------------------- List (§10.1) */
 
@@ -47,7 +48,7 @@ export function Customers() {
       <DataTable query={q} rowKey={(r) => r.id} onPage={setPage} onRowClick={(r) => navigate(`/team/customers/${r.id}`)}
         empty={t('ui.noResults')} emptyHint={t('ui.noResultsHint')} emptyIcon={<UserRound />}
         columns={[
-          { key: 'name', header: t('team.cols.name'), cell: (r) => <PersonName name={r.display_name} role="customer" phoneMasked={r.phone_masked} /> },
+          { key: 'name', header: t('team.cols.name'), cell: (r) => <span className="flex items-center gap-3"><Avatar name={r.display_name} /><PersonName name={r.display_name} role="customer" phoneMasked={r.phone_masked} /></span> },
           { key: 'email', header: t('team.cols.email'), className: 'hidden md:table-cell', cell: (r) => <span dir="ltr" className="text-ink-700">{r.email ?? '—'}</span> },
           { key: 'types', header: t('team.cols.accountTypes'), className: 'hidden lg:table-cell', cell: (r) => <AccountTypes types={r.requested_account_types} /> },
           { key: 'status', header: t('ui.status'), cell: (r) => <CustomerStatusBadge status={r.status} /> },
@@ -81,8 +82,7 @@ export function CustomerDetail({ id }: { id: string }) {
 
   return (
     <>
-      <BackLink to="/team/customers" />
-      <PageHeader title={c.display_name ?? t('people.unnamed.customer')} meta={<CustomerStatusBadge status={c.status} />}
+      <PageHeader back="/team/customers" title={c.display_name ?? t('people.unnamed.customer')} meta={<CustomerStatusBadge status={c.status} />}
         actions={
           <>
             {c.status === 'active' && can(permissions, 'customers.suspend') && <Button size="sm" variant="danger" onClick={() => setDialog('suspend')}><UserX />{t('team.suspend')}</Button>}

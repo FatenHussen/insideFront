@@ -28,7 +28,7 @@ import { cn } from '@/lib/cn';
 import { campaignDraftOf, campaignPayload, cleanAudience, emptyCampaignDraft, type CampaignDraft } from './campaignForm';
 import { fromLocalInput, localInputFromNow } from './datetime';
 import {
-  BackLink, campaignTone, CheckChips, CheckList, ContentTabs, FieldGroup, LANGS, langLabel, langProps, SelectionCount, useDebounced,
+  campaignTone, CheckChips, CheckList, ContentTabs, FieldGroup, LANGS, langLabel, langProps, SelectionCount, useDebounced,
   type CheckListItem,
 } from './kit';
 import { TargetPicker } from './TargetPicker';
@@ -105,7 +105,7 @@ export function CampaignDetail({ id }: { id: string }) {
 
   return (
     <>
-      <PageHeader icon={BellRing} title={row.title.ar} subtitle={t(`content.campaigns.categories.${row.category}`)}
+      <PageHeader back="/content/campaigns" icon={BellRing} title={row.title.ar} subtitle={t(`content.campaigns.categories.${row.category}`)}
         meta={<Badge dot tone={campaignTone[row.status]}>{t(`content.campaigns.status.${row.status}`)}</Badge>}
         actions={
           <>
@@ -159,7 +159,6 @@ export function CampaignDetail({ id }: { id: string }) {
         <SectionHeader icon={<Users />} title={t('content.campaigns.audience.title')} />
         <div className={cn('pb-6', GUTTER)}><AudienceSummary category={row.category} audience={row.audience ?? {}} /></div>
       </Section>
-      <BackLink to="/content/campaigns" />
 
       {dialog === 'edit' && <CampaignEditor campaign={row} onClose={close} />}
       {dialog === 'send' && <SendDialog campaign={row} canPreview={canManage} onClose={close} />}

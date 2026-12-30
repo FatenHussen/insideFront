@@ -8,6 +8,7 @@ import type { StaffMember } from '@/domain/types';
 import type { CreateStaffInput } from '@/api/modules/team';
 import { can } from '@/domain/rbac';
 import { useCurrentUser, usePermissions } from '@/features/auth/sessionStore';
+import { Avatar } from '@/components/ui/Avatar';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Segmented } from '@/components/ui/Tabs';
 import { FilterBar, FilterSelect, SearchInput } from '@/components/ui/Filters';
@@ -20,7 +21,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { ErrorState, Loading } from '@/components/ui/States';
 import { Banner, Prop } from '@/components/ui/Section';
 import { fmtDateTime, fmtRelative } from '@/lib/format';
-import { BackLink, Block, PermissionGroups, StaffStatusBadge, TeamHeader, groupByModule } from './shared';
+import { Block, PermissionGroups, StaffStatusBadge, TeamHeader, groupByModule } from './shared';
 
 /* ---------------------------------------------------------------- List (§8.1) */
 
@@ -49,9 +50,12 @@ export function StaffIndex() {
         empty={t('ui.noResults')} emptyIcon={<Users />}
         columns={[
           { key: 'name', header: t('team.cols.name'), cell: (r) => (
-            <div className="min-w-0">
-              <div className="font-medium text-ink-950">{r.full_name}</div>
-              {r.email && <div dir="ltr" className="truncate text-start text-xs text-ink-500">{r.email}</div>}
+            <div className="flex min-w-0 items-center gap-3">
+              <Avatar name={r.full_name} />
+              <div className="min-w-0">
+                <div className="font-medium text-ink-950">{r.full_name}</div>
+                {r.email && <bdi dir="ltr" className="block w-fit truncate text-xs text-ink-500">{r.email}</bdi>}
+              </div>
             </div>
           ) },
           { key: 'user', header: t('team.cols.username'), cell: (r) => <bdi dir="ltr" className="num text-ink-700">{r.username}</bdi> },
@@ -183,8 +187,7 @@ export function StaffDetail({ id }: { id: string }) {
 
   return (
     <>
-      <BackLink to="/team" />
-      <PageHeader title={row.full_name} subtitle={row.username} meta={<StaffStatusBadge status={row.status} />}
+      <PageHeader back="/team" title={row.full_name} subtitle={row.username} meta={<StaffStatusBadge status={row.status} />}
         actions={
           <>
             {row.status === 'invited' && can(permissions, 'staff.create') && (

@@ -26,7 +26,7 @@ import { cn } from '@/lib/cn';
 import {
   bannerDraftOf, bannerImageProblem, bannerPayload, bannerPeriodInvalid, emptyBannerDraft, screenTakesTarget, type BannerDraft,
 } from './bannerForm';
-import { BackLink, bannerTone, ContentTabs, LANGS, langLabel, langProps, ToggleError } from './kit';
+import { bannerTone, ContentTabs, LANGS, langLabel, langProps, ToggleError } from './kit';
 import { TargetPicker } from './TargetPicker';
 
 const QUERY_KEY = ['banners'];
@@ -108,7 +108,7 @@ export function BannerDetail({ id }: { id: string }) {
 
   return (
     <>
-      <PageHeader icon={Megaphone} title={row.title_ar} subtitle={t(`content.banners.placements.${row.placement}`)}
+      <PageHeader back="/content" icon={Megaphone} title={row.title_ar} subtitle={t(`content.banners.placements.${row.placement}`)}
         meta={<Badge dot tone={bannerTone[row.status]}>{t(`content.bannerStatus.${row.status}`)}</Badge>}
         actions={canManage ? (
           <>
@@ -157,7 +157,6 @@ export function BannerDetail({ id }: { id: string }) {
           {row.updated_at && <Prop label={t('ui.updatedAt')}>{fmtDateTime(row.updated_at)}</Prop>}
         </dl>
       </div>
-      <BackLink to="/content" />
 
       {dialog === 'edit' && <BannerEditor banner={row} onClose={() => setDialog(null)} />}
       <ConfirmDialog open={dialog === 'delete'} onClose={() => setDialog(null)} danger title={t('content.banners.deleteTitle')}

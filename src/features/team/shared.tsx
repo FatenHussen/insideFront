@@ -1,6 +1,5 @@
-import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, Users } from 'lucide-react';
+import { Users } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { StaffMember } from '@/domain/types';
 import type { Customer } from '@/api/modules/team';
@@ -31,18 +30,6 @@ export function TeamHeader({ subtitle, actions }: { subtitle?: string; actions?:
   return <PageHeader icon={Users} title={t('nav.team')} subtitle={subtitle ?? t('team.subtitle')} actions={actions} tabs={<TabLinks items={tabs} />} />;
 }
 
-/** "Back to the list" link above a detail page. */
-export function BackLink({ to }: { to: string }) {
-  const { t } = useTranslation();
-  return (
-    <div className={cn('border-b border-line bg-surface py-2.5', GUTTER)}>
-      <Link to={to} className="inline-flex items-center gap-1.5 text-[13px] font-medium text-ink-500 hover:text-ink-900">
-        <ArrowLeft className="size-3.5 rtl:-scale-x-100" aria-hidden />{t('common.back')}
-      </Link>
-    </div>
-  );
-}
-
 const staffTones: Record<StaffMember['status'], Tone> = { active: 'green', suspended: 'red', invited: 'amber' };
 export function StaffStatusBadge({ status }: { status: StaffMember['status'] }) {
   const { t } = useTranslation();
@@ -60,7 +47,7 @@ export function Block({ title, aside, children, className }: { title: ReactNode;
   return (
     <section className={cn('border-b border-line py-5', GUTTER, className)}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-[13.5px] font-semibold text-ink-950">{title}</h2>
+        <h2 className="text-[14.5px] font-semibold text-ink-950">{title}</h2>
         {aside}
       </div>
       {children}
@@ -71,13 +58,13 @@ export function Block({ title, aside, children, className }: { title: ReactNode;
 /** Permissions grouped by module, as chips. */
 export function PermissionGroups({ groups, mine }: { groups: [string, string[]][]; mine?: readonly string[] }) {
   return (
-    <div className="space-y-4">
+    <div>
       {groups.map(([module, names]) => (
-        <div key={module}>
-          <p className="mb-1.5 text-xs font-medium text-ink-500">{module}</p>
+        <div key={module} className="grid gap-2 border-t border-line py-3 first:border-t-0 sm:grid-cols-[160px_minmax(0,1fr)]">
+          <p className="text-[13px] font-medium leading-[22px] text-ink-800">{module}</p>
           <div className="flex flex-wrap gap-1.5">
             {names.map((n) => (
-              <Badge key={n} tone={mine && !mine.includes(n) ? 'neutral' : 'sky'}><bdi dir="ltr" className="num">{n}</bdi></Badge>
+              <Badge key={n} tone={mine?.includes(n) ? 'sky' : 'neutral'}><bdi dir="ltr" className="num">{n}</bdi></Badge>
             ))}
           </div>
         </div>

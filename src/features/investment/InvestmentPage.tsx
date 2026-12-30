@@ -77,7 +77,7 @@ function Disclaimers() {
       )}
       {can(permissions, 'investment_disclaimer.manage') && (
         <form className={cn('max-w-2xl space-y-3 py-6', GUTTER)} onSubmit={(e) => { e.preventDefault(); if (valid) { save.reset(); setConfirming(true); } }}>
-          <h2 className="text-[13.5px] font-semibold text-ink-950">{t('investments.publishDisclaimer')}</h2>
+          <h2 className="text-[14.5px] font-semibold text-ink-950">{t('investments.publishDisclaimer')}</h2>
           <Field label={t('investments.bodyAr')} hint={t('investments.bodyLength')} error={errorFor(save.error, 'body_ar')}>
             <TextArea dir="rtl" lang="ar" minLength={10} maxLength={5000} value={ar} onChange={(e) => setAr(e.target.value)} />
           </Field>

@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, ArrowRight, ImagePlus, Pencil, Plus, Send, Trash2, TrendingUp } from 'lucide-react';
+import { AlertTriangle, ImagePlus, Pencil, Plus, Send, Trash2, TrendingUp } from 'lucide-react';
 import { api } from '@/api';
 import { INVESTMENT_STATUSES, UNIT_AVAILABILITIES, type InvestmentProject, type ProjectUnit } from '@/api/modules/investments';
 import { can } from '@/domain/rbac';
@@ -124,12 +124,9 @@ export function ProjectDetail({ id }: { id: string }) {
 
   return (
     <>
-      <PageHeader title={p.name} subtitle={label('publisherType', p.publisher_type)} meta={<InvestmentBadge status={p.status} />}
+      <PageHeader back="/investment" title={p.name} subtitle={label('publisherType', p.publisher_type)} meta={<InvestmentBadge status={p.status} />}
         actions={
           <>
-            <Link to="/investment" className="inline-flex h-8 items-center gap-1.5 rounded-[10px] px-3 text-[13px] font-medium text-ink-700 hover:bg-ink-100">
-              <ArrowRight className="size-3.5 ltr:rotate-180" aria-hidden />{t('common.back')}
-            </Link>
             {editable && (
               <>
                 <Button size="sm" onClick={() => setEditing(true)}><Pencil />{t('ui.edit')}</Button>

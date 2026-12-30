@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, ArrowRight, Check, FileImage, X } from 'lucide-react';
+import { AlertTriangle, Check, FileImage, X } from 'lucide-react';
 import { api } from '@/api';
 import type { AccountTransaction, GatewayEvent, StaffPayment } from '@/api/modules/payments';
 import { can } from '@/domain/rbac';
@@ -59,13 +59,9 @@ export function PaymentDetail({ id }: { id: string }) {
 
   return (
     <>
-      <PageHeader title={p.reference} subtitle={text(p.description)} meta={<PaymentStatusBadge status={p.status} />}
+      <PageHeader back={p.status === REVIEW_STATUS ? '/finance/review' : '/finance'} title={p.reference} subtitle={text(p.description)} meta={<PaymentStatusBadge status={p.status} />}
         actions={
           <>
-            <Link to={p.status === REVIEW_STATUS ? '/finance/review' : '/finance'}
-              className="inline-flex h-8 items-center gap-1.5 rounded-[10px] px-3 text-[13px] font-medium text-ink-700 hover:bg-ink-100">
-              <ArrowRight className="size-3.5 ltr:rotate-180" aria-hidden />{t('common.back')}
-            </Link>
             {canDecide && manual && p.status !== 'succeeded' && (
               <Button size="sm" variant="primary" onClick={() => setApproving(true)}><Check />{t('payments.approve')}</Button>
             )}
@@ -97,7 +93,7 @@ export function PaymentDetail({ id }: { id: string }) {
 
       <div className={cn('grid gap-x-10 lg:grid-cols-2', GUTTER)}>
         <div className="py-5">
-          <h2 className="pb-2 text-[13.5px] font-semibold text-ink-950">{t('payments.sections.purchase')}</h2>
+          <h2 className="pb-2 text-[14.5px] font-semibold text-ink-950">{t('payments.sections.purchase')}</h2>
           <dl>
             <Prop label={t('payments.cols.purpose')}>{label('purpose', p.purpose)}</Prop>
             <Prop label={t('payments.item')}>{text(p.description)}</Prop>
@@ -109,7 +105,7 @@ export function PaymentDetail({ id }: { id: string }) {
             {p.fulfillment?.summary && <Prop label={t('payments.fulfilment')}><Summary value={p.fulfillment.summary} /></Prop>}
           </dl>
 
-          <h2 className="pb-2 pt-6 text-[13.5px] font-semibold text-ink-950">{t('payments.sections.amount')}</h2>
+          <h2 className="pb-2 pt-6 text-[14.5px] font-semibold text-ink-950">{t('payments.sections.amount')}</h2>
           <dl>
             <Prop label={t('payments.price')}>{fmtAmount(p.price.price, p.price.currency)}</Prop>
             {Number(p.price.discount) > 0 && <Prop label={t('payments.discount')}>{fmtAmount(p.price.discount, p.price.currency)}</Prop>}
@@ -127,7 +123,7 @@ export function PaymentDetail({ id }: { id: string }) {
             {p.gateway_reference && <Prop label={t('payments.gatewayReference')}><bdi className="num">{p.gateway_reference}</bdi></Prop>}
           </dl>
 
-          <h2 className="pb-2 pt-6 text-[13.5px] font-semibold text-ink-950">{t('payments.sections.state')}</h2>
+          <h2 className="pb-2 pt-6 text-[14.5px] font-semibold text-ink-950">{t('payments.sections.state')}</h2>
           <dl>
             <Prop label={t('ui.status')}><PaymentStatusBadge status={p.status} /></Prop>
             <Prop label={t('payments.reconciliation')}><ReconciliationBadge status={p.reconciliation_status} /></Prop>
@@ -149,7 +145,7 @@ export function PaymentDetail({ id }: { id: string }) {
 
           {p.receipt && (
             <>
-              <h2 className="pb-2 pt-6 text-[13.5px] font-semibold text-ink-950">{t('payments.sections.receipt')}</h2>
+              <h2 className="pb-2 pt-6 text-[14.5px] font-semibold text-ink-950">{t('payments.sections.receipt')}</h2>
               <dl>
                 <Prop label={t('payments.receiptNumber')}><bdi className="num">{p.receipt.number}</bdi></Prop>
                 <Prop label={t('payments.issuedAt')}>{fmtDateTime(p.receipt.issued_at)}</Prop>
@@ -160,7 +156,7 @@ export function PaymentDetail({ id }: { id: string }) {
         </div>
 
         <div className="py-5">
-          <h2 className="pb-2 text-[13.5px] font-semibold text-ink-950">{t('payments.sections.proof')}</h2>
+          <h2 className="pb-2 text-[14.5px] font-semibold text-ink-950">{t('payments.sections.proof')}</h2>
           {p.proof ? (
             <div className="space-y-3">
               <ProtectedImage queryKey={['payment-proof', p.id, p.proof.submitted_at]} load={() => api.payments.proof(p.id)}

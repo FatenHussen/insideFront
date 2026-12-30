@@ -2,7 +2,7 @@ import { useId, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { ArrowRight, FileSignature, Pencil, Plus, ScrollText, Trash2, Users } from 'lucide-react';
+import { FileSignature, Pencil, Plus, ScrollText, Trash2, Users } from 'lucide-react';
 import { api } from '@/api';
 import type { TermsInput, TermsVersion } from '@/api/modules/brokerage';
 import { can } from '@/domain/rbac';
@@ -111,10 +111,10 @@ export function TermsDetail({ id }: { id: string }) {
       navigate('/inquiries/terms', { replace: true });
     },
   });
-  const back = <Button size="sm" variant="ghost" onClick={() => navigate('/inquiries/terms')}><ArrowRight className="ltr:rotate-180" />{t('common.back')}</Button>;
+  const back = '/inquiries/terms';
 
-  if (q.isPending) return <><PageHeader icon={ScrollText} title={t('brokerage.tabs.terms')} actions={back} /><Loading /></>;
-  if (q.isError) return <><PageHeader icon={ScrollText} title={t('brokerage.tabs.terms')} actions={back} /><ErrorState error={q.error} onRetry={() => q.refetch()} /></>;
+  if (q.isPending) return <><PageHeader icon={ScrollText} title={t('brokerage.tabs.terms')} back={back} /><Loading /></>;
+  if (q.isError) return <><PageHeader icon={ScrollText} title={t('brokerage.tabs.terms')} back={back} /><ErrorState error={q.error} onRetry={() => q.refetch()} /></>;
   const v = q.data;
   const en = i18n.language === 'en';
   const isDraft = v.status === 'draft';
@@ -122,11 +122,10 @@ export function TermsDetail({ id }: { id: string }) {
 
   return (
     <>
-      <PageHeader icon={ScrollText} title={`${t('brokerage.terms.version', { n: v.version_number })} · ${titleOf(v, en)}`}
+      <PageHeader back={back} icon={ScrollText} title={`${t('brokerage.terms.version', { n: v.version_number })} · ${titleOf(v, en)}`}
         meta={<StatusBadge status={v.status} />}
         actions={
           <>
-            {back}
             {isDraft && can(permissions, 'brokerage_terms.manage') && (
               <>
                 <Button size="sm" onClick={() => setEditing(true)}><Pencil />{t('brokerage.terms.edit')}</Button>
