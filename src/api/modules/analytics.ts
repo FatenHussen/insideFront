@@ -70,40 +70,76 @@ function wave(seed: number) {
   return x - Math.floor(x);
 }
 
-/** Deterministic demo figures that grow with the length of the window. */
-function demoMetrics(from: Date, to: Date, pace = 1): PeriodMetrics {
-  const d = daysOf(from, to);
-  const n = (perDay: number, extra = 0) => Math.max(0, Math.round(d * perDay * pace + extra));
-  const commissions: MoneyByCurrency = {};
-  if (d >= 7) commissions.USD = (n(18, 40) * 10).toFixed(4);
-  if (d >= 14) commissions.SYP = String(n(90_000, 120_000));
-  const payments: MoneyByCurrency = { SYP: String(n(140_000, 80_000)), USD: (n(22, 10) * 10).toFixed(2) };
+/** Deterministic demo figures for one day; busier in the middle of the week, rising slowly over time. */
+function dayMetrics(day: number, pace: number): PeriodMetrics {
+  const seed = day / DAY;
+  const weekday = new Date(day).getUTCDay();
+  const level = pace * (weekday === 5 ? 0.45 : weekday === 6 ? 0.75 : 1.15);
+  // Rounds up as often as the fraction says, so rare events still happen on some days.
+  const n = (perDay: number, salt: number) => Math.floor(perDay * level * (0.6 + wave(seed + salt) * 0.8) + wave(seed * 1.7 + salt));
+  const submitted = n(5.1, 1);
+  const inquiries = n(1.7, 3);
+  const purposes = {
+    subscription_new: n(0.18, 11), subscription_renewal: n(0.12, 12), listing_featuring: n(0.1, 13), promotion: n(0.05, 14),
+  };
+  const paid = Object.values(purposes).reduce((a, b) => a + b, 0);
   return {
-    genuine_requests: n(3.6, 4),
-    requests_submitted: n(5.1, 6),
-    listings_published: n(2.8, 3),
-    office_contact_clicks: n(13.5, 8),
-    inquiries: n(1.7, 2),
-    deals: n(0.12, 1),
-    commissions_collected: commissions,
-    offices_verified: n(0.18, 1),
-    trials_started: n(0.16, 1),
-    subscriptions_activated: n(0.07, 0),
-    trial_conversions: n(0.04, 0),
-    average_review_seconds: d === 0 ? null : Math.round(1680 + (pace - 1) * 240),
-    average_first_offer_seconds: d < 3 ? null : Math.round(72_000 + (1 - pace) * 8_000),
-    service_requests: n(0.65, 1),
-    payments_succeeded: n(0.45, 2),
-    payments_collected: payments,
-    payments_by_purpose: {
-      subscription_new: n(0.18, 1),
-      subscription_renewal: n(0.12, 1),
-      listing_featuring: n(0.1, 0),
-      promotion: n(0.05, 0),
+    genuine_requests: Math.min(submitted, n(3.6, 2)),
+    requests_submitted: submitted,
+    listings_published: n(2.8, 4),
+    office_contact_clicks: n(13.5, 5),
+    inquiries,
+    deals: Math.min(inquiries, n(0.2, 6)),
+    commissions_collected: {
+      ...(wave(seed) > 0.65 ? { SYP: String(n(90, 7) * 10_000) } : {}),
+      ...(wave(seed + 2) > 0.7 ? { USD: (n(18, 8) * 10).toFixed(4) } : {}),
     },
-    investment_projects_published: n(0.04, 0),
-    investment_opportunities_published: n(0.03, 0),
-    investment_interests: n(1.1, 2),
+    offices_verified: n(0.25, 9),
+    trials_started: n(0.3, 10),
+    subscriptions_activated: purposes.subscription_new,
+    trial_conversions: Math.min(purposes.subscription_new, n(0.1, 15)),
+    average_review_seconds: wave(seed + 4) < 0.08 ? null : Math.round(1400 + wave(seed + 5) * 700),
+    average_office_review_seconds: wave(seed + 8) < 0.5 ? null : Math.round(5400 + wave(seed + 9) * 5400),
+    average_first_offer_seconds: wave(seed + 6) < 0.1 ? null : Math.round(60_000 + wave(seed + 7) * 30_000),
+    service_requests: n(0.65, 16),
+    payments_succeeded: paid,
+    payments_collected: paid ? { SYP: String(paid * 140_000), USD: (paid * 20).toFixed(2) } : {},
+    payments_by_purpose: purposes,
+    investment_projects_published: n(0.05, 17),
+    investment_opportunities_published: n(0.03, 18),
+    investment_interests: n(1.1, 19),
+  };
+}
+
+const COUNTS = [
+  'genuine_requests', 'requests_submitted', 'listings_published', 'office_contact_clicks', 'inquiries', 'deals', 'offices_verified',
+  'trials_started', 'subscriptions_activated', 'trial_conversions', 'service_requests', 'payments_succeeded',
+  'investment_projects_published', 'investment_opportunities_published', 'investment_interests',
+] as const;
+
+/** Adds up the days in [from, to), so the report and the series always agree, as the contract requires. */
+function demoMetrics(from: Date, to: Date, pace = 1): PeriodMetrics {
+  const days: PeriodMetrics[] = [];
+  for (let t = Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), from.getUTCDate()); t < to.getTime(); t += DAY) days.push(dayMetrics(t, pace));
+  const average = (key: 'average_review_seconds' | 'average_office_review_seconds' | 'average_first_offer_seconds') => {
+    const known = days.map((d) => d[key]).filter((v): v is number => typeof v === 'number');
+    return known.length ? Math.round(known.reduce((a, b) => a + b, 0) / known.length) : null;
+  };
+  const merge = (records: (Record<string, string | number> | undefined)[]) => {
+    const out: Record<string, number> = {};
+    for (const record of records) for (const [key, value] of Object.entries(record ?? {})) out[key] = (out[key] ?? 0) + Number(value);
+    return out;
+  };
+  const money = (records: (MoneyByCurrency | undefined)[]): MoneyByCurrency =>
+    Object.fromEntries(Object.entries(merge(records)).map(([code, value]) => [code, value.toFixed(2)]));
+  return {
+    ...(Object.fromEntries(COUNTS.map((key) => [key, days.reduce((sum, d) => sum + (d[key] ?? 0), 0)])) as Record<(typeof COUNTS)[number], number>),
+    commissions_collected: money(days.map((d) => d.commissions_collected)),
+    payments_collected: money(days.map((d) => d.payments_collected)),
+    payments_by_purpose: merge(days.map((d) => d.payments_by_purpose)),
+    average_review_seconds: average('average_review_seconds'),
+    average_office_review_seconds: average('average_office_review_seconds'),
+    average_first_offer_seconds: average('average_first_offer_seconds'),
   };
 }
 
@@ -133,69 +169,17 @@ function intervalOf(params: MetricsQuery, from: Date, to: Date): MetricsInterval
   return daysOf(from, to) <= 45 ? 'day' : 'week';
 }
 
-function bucketStarts(from: Date, to: Date, interval: MetricsInterval) {
-  const starts: Date[] = [];
-  if (interval === 'day') {
-    for (let t = Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), from.getUTCDate()); t <= to.getTime(); t += DAY) {
-      starts.push(new Date(t));
-    }
-    return starts;
-  }
-  const first = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), from.getUTCDate()));
-  const weekday = (first.getUTCDay() + 6) % 7;
-  first.setUTCDate(first.getUTCDate() - weekday);
-  for (let t = first.getTime(); t <= to.getTime(); t += 7 * DAY) starts.push(new Date(Math.max(t, from.getTime())));
-  return starts;
-}
-
-function pointMetrics(start: Date, pace: number): PeriodMetrics {
-  const seed = start.getTime() / DAY;
-  const n = (base: number) => Math.max(0, Math.round(base * pace * (0.55 + wave(seed + base) * 0.9)));
-  const submitted = n(5.1);
-  const genuine = Math.min(submitted, n(3.6));
-  const inquiries = n(1.7);
-  return {
-    genuine_requests: genuine,
-    requests_submitted: submitted,
-    listings_published: n(2.8),
-    office_contact_clicks: n(13.5),
-    inquiries,
-    deals: Math.min(inquiries, n(0.18)),
-    commissions_collected: {
-      ...(wave(seed) > 0.35 ? { SYP: String(n(90_000) * 1000) } : {}),
-      ...(wave(seed + 2) > 0.55 ? { USD: (n(18) * 10).toFixed(4) } : {}),
-    },
-    offices_verified: n(0.2),
-    trials_started: n(0.18),
-    subscriptions_activated: n(0.08),
-    trial_conversions: n(0.05),
-    average_review_seconds: wave(seed + 4) < 0.08 ? null : Math.round(1400 + wave(seed + 5) * 700),
-    average_first_offer_seconds: wave(seed + 6) < 0.1 ? null : Math.round(60_000 + wave(seed + 7) * 30_000),
-    service_requests: n(0.65),
-    payments_succeeded: n(0.45),
-    payments_collected: { SYP: String(n(140_000) * 1000), USD: (n(20) * 10).toFixed(2) },
-    payments_by_purpose: {
-      subscription_new: n(0.18),
-      subscription_renewal: n(0.12),
-      listing_featuring: n(0.1),
-      promotion: n(0.05),
-    },
-    investment_projects_published: n(0.05),
-    investment_opportunities_published: n(0.03),
-    investment_interests: n(1.1),
-  };
-}
-
 function pointsFor(from: Date, to: Date, interval: MetricsInterval, pace: number): MetricsSeriesPoint[] {
-  return bucketStarts(from, to, interval).map((start) => {
-    const endMs = interval === 'day' ? start.getTime() + DAY - 1 : Math.min(to.getTime(), start.getTime() + 7 * DAY - 1);
-    const clippedStart = start < from ? from : start;
-    return {
-      start: clippedStart.toISOString(),
-      end: new Date(Math.min(endMs, to.getTime())).toISOString(),
-      metrics: pointMetrics(clippedStart, pace),
-    };
-  });
+  const first = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), from.getUTCDate()));
+  if (interval === 'week') first.setUTCDate(first.getUTCDate() - ((first.getUTCDay() + 6) % 7));
+  const step = interval === 'week' ? 7 * DAY : DAY;
+  const points: MetricsSeriesPoint[] = [];
+  for (let t = first.getTime(); t < to.getTime(); t += step) {
+    const start = new Date(Math.max(t, from.getTime()));
+    const end = new Date(Math.min(t + step, to.getTime()));
+    points.push({ start: start.toISOString(), end: new Date(end.getTime() - 1).toISOString(), metrics: demoMetrics(start, end, pace) });
+  }
+  return points;
 }
 
 function seriesFor(params: MetricsQuery = {}): MetricsSeries {

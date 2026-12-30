@@ -7,7 +7,8 @@ import {
 } from 'lucide-react';
 import { api } from '@/api';
 import type { MetricsReport, MetricsSeries, MoneyByCurrency, OverviewMetric, OverviewMetrics, PeriodMetrics, ReviewQueue } from '@/domain/types';
-import { ChartEmpty, Meter, SERIES, ShareBar, TrendChart } from '@/features/dashboard/kpiCharts';
+import { ChartEmpty, Meter, MovementChart, SERIES, ShareBar, Sparkline, TrendChart } from '@/features/dashboard/kpiCharts';
+import { change, daysToTarget, elapsedDays, isCompleteBucket, isNotable, periodScale, summarize } from '@/features/dashboard/stats';
 import { can } from '@/domain/rbac';
 import { usePermissions } from '@/features/auth/sessionStore';
 import { useNavCounters } from '@/features/notifications/useNavCounters';
@@ -19,7 +20,7 @@ import { ExportButton } from '@/components/ui/ExportButton';
 import { CountUp } from '@/components/ui/CountUp';
 import { Segmented } from '@/components/ui/Tabs';
 import { inputClass } from '@/components/ui/Dialog';
-import { fmtAmount, fmtDelta, fmtNumber, fmtPercent } from '@/lib/format';
+import { fmtAmount, fmtDate, fmtDelta, fmtNumber, fmtPercent, fmtSigned } from '@/lib/format';
 import i18n from '@/i18n';
 import { cn } from '@/lib/cn';
 
@@ -152,8 +153,6 @@ export function KpiPage() {
         />
       )}
 
-      <WorkQueue review={canReview ? review.data : undefined} />
-
       {canView && (
         issue ? null
           : metrics.isPending ? <MetricsSkeleton />
@@ -163,10 +162,14 @@ export function KpiPage() {
               report={metrics.data}
               series={series.data ?? null}
               seriesPending={series.isPending}
+              seriesError={series.isError ? series.error : null}
+              onRetrySeries={() => series.refetch()}
               stale={metrics.isPlaceholderData || series.isPlaceholderData}
             />
           ) : null
       )}
+
+      <WorkQueue review={canReview ? review.data : undefined} />
 
       {overview.isPending ? <SnapshotSkeleton />
         : overview.isError ? <ErrorState error={overview.error} onRetry={() => overview.refetch()} />
@@ -220,101 +223,198 @@ function WorkQueue({ review }: { review?: Partial<Record<ReviewQueue, number>> }
 const fmtBucket = (iso: string) =>
   new Intl.DateTimeFormat(i18n.language === 'en' ? 'en-US' : 'ar-SY-u-nu-latn', { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(iso));
 
-type TrendGroup = 'demand' | 'conversion' | 'money' | 'speed' | 'payments' | 'investment';
+const TREND_GROUPS = ['demand', 'conversion', 'money', 'speed', 'payments', 'investment'] as const;
+type TrendGroup = (typeof TREND_GROUPS)[number];
+type AverageKey = 'average_review_seconds' | 'average_office_review_seconds' | 'average_first_offer_seconds';
 
-function TrendBlock({ series }: { series: MetricsSeries | null }) {
+const HEADLINE = ['genuine_requests', 'listings_published', 'office_contact_clicks', 'inquiries', 'deals', 'offices_verified'] as const satisfies readonly CountKey[];
+const AVERAGES: readonly AverageKey[] = ['average_review_seconds', 'average_office_review_seconds', 'average_first_offer_seconds'];
+
+interface TrendField {
+  key: string;
+  name: string;
+  color: string;
+  read: (m: PeriodMetrics) => number | null;
+}
+
+const oneDecimal = (n: number) => fmtNumber(Math.round(n * 10) / 10);
+
+function TrendBlock({ series }: { series: MetricsSeries }) {
   const { t } = useTranslation();
   const [group, setGroup] = useState<TrendGroup>('demand');
-  if (series === null) {
-    return <Panel title={t('analytics.trend')}><ChartEmpty message={t('analytics.trendUnavailable')} /></Panel>;
-  }
+  const [focus, setFocus] = useState<string | null>(null);
 
   const sample = series.points[0]?.metrics;
-  const groups = ([
-    'demand', 'conversion', 'money', 'speed',
-    sample?.payments_succeeded !== undefined ? 'payments' : null,
-    sample?.investment_interests !== undefined ? 'investment' : null,
-  ] as const).filter((g): g is TrendGroup => g !== null);
+  const currencies = (key: 'commissions_collected' | 'payments_collected') =>
+    [...new Set(series.points.flatMap((p) => Object.keys(p.metrics[key] ?? {})))].sort();
+  const count = (keys: readonly (keyof PeriodMetrics)[]): TrendField[] => keys.map((key, i) => ({
+    key, name: t(`analytics.metrics.${key}`), color: SERIES[i]!, read: (m) => (m[key] as number | undefined) ?? 0,
+  }));
+  const money = (key: 'commissions_collected' | 'payments_collected'): TrendField[] => currencies(key).map((code) => ({
+    key: `${key}_${code}`, name: `${t(`analytics.metrics.${key}`)} · ${code}`, color: SERIES[0], read: (m) => Number(m[key]?.[code] ?? 0),
+  }));
 
+  const groups = TREND_GROUPS.filter((g) =>
+    (g !== 'payments' || sample?.payments_succeeded !== undefined) && (g !== 'investment' || sample?.investment_interests !== undefined));
   const active = groups.includes(group) ? group : 'demand';
-  const moneyKeys = [...new Set(series.points.flatMap((p) => Object.keys(p.metrics.commissions_collected)))].sort();
-  const payKeys = [...new Set(series.points.flatMap((p) => Object.keys(p.metrics.payments_collected ?? {})))].sort();
+  const fields: TrendField[] = {
+    demand: () => count(['requests_submitted', 'genuine_requests', 'listings_published', 'inquiries']),
+    conversion: () => count(['deals', 'offices_verified', 'subscriptions_activated', 'trial_conversions']),
+    money: () => money('commissions_collected'),
+    speed: () => AVERAGES.filter((key) => series.points.some((p) => p.metrics[key] != null)).map((key) => ({
+      key, name: t(`analytics.metrics.${key}`), color: SERIES[0], read: (m: PeriodMetrics) => (m[key] == null ? null : Math.round(m[key] / 360) / 10),
+    })),
+    payments: () => [...count(['payments_succeeded']), ...money('payments_collected')],
+    investment: () => count(['investment_projects_published', 'investment_opportunities_published', 'investment_interests']),
+  }[active]();
+
+  // These mix units or sizes, so each metric gets its own chart instead of sharing an axis.
+  const separate = active === 'money' || active === 'speed' || active === 'payments';
+  const focused = fields.find((f) => f.key === focus);
+  const shown = focused ? [focused] : fields;
+  const charts = separate ? shown.map((f) => [f]) : shown.length ? [shown] : [];
 
   const data = series.points.map((point, i) => {
-    const prev = series.previous_points?.[i]?.metrics;
+    const before = series.previous_points?.[i]?.metrics;
     const row: Record<string, string | number | null> = { label: fmtBucket(point.start) };
-    const put = (key: string, value: number | null | undefined, prevValue?: number | null) => {
-      row[key] = value ?? null;
-      if (series.previous_points) row[`prev_${key}`] = prevValue ?? null;
-    };
-    if (active === 'demand') {
-      put('requests_submitted', point.metrics.requests_submitted, prev?.requests_submitted);
-      put('genuine_requests', point.metrics.genuine_requests, prev?.genuine_requests);
-      put('listings_published', point.metrics.listings_published, prev?.listings_published);
-      put('inquiries', point.metrics.inquiries, prev?.inquiries);
-    } else if (active === 'conversion') {
-      put('deals', point.metrics.deals, prev?.deals);
-      put('offices_verified', point.metrics.offices_verified, prev?.offices_verified);
-      put('subscriptions_activated', point.metrics.subscriptions_activated, prev?.subscriptions_activated);
-      put('trial_conversions', point.metrics.trial_conversions, prev?.trial_conversions);
-    } else if (active === 'money') {
-      for (const code of moneyKeys) {
-        put(`m_${code}`, Number(point.metrics.commissions_collected[code] ?? 0), prev ? Number(prev.commissions_collected[code] ?? 0) : undefined);
-      }
-    } else if (active === 'speed') {
-      put('average_review_seconds', point.metrics.average_review_seconds == null ? null : Math.round((point.metrics.average_review_seconds / 3600) * 10) / 10, prev?.average_review_seconds == null ? null : Math.round((prev.average_review_seconds / 3600) * 10) / 10);
-      put('average_first_offer_seconds', point.metrics.average_first_offer_seconds == null ? null : Math.round((point.metrics.average_first_offer_seconds / 3600) * 10) / 10, prev?.average_first_offer_seconds == null ? null : Math.round((prev.average_first_offer_seconds / 3600) * 10) / 10);
-    } else if (active === 'payments') {
-      put('payments_succeeded', point.metrics.payments_succeeded, prev?.payments_succeeded);
-      for (const code of payKeys) {
-        put(`p_${code}`, Number(point.metrics.payments_collected?.[code] ?? 0), prev ? Number(prev.payments_collected?.[code] ?? 0) : undefined);
-      }
-    } else {
-      put('investment_projects_published', point.metrics.investment_projects_published, prev?.investment_projects_published);
-      put('investment_opportunities_published', point.metrics.investment_opportunities_published, prev?.investment_opportunities_published);
-      put('investment_interests', point.metrics.investment_interests, prev?.investment_interests);
+    for (const f of fields) {
+      row[f.key] = f.read(point.metrics);
+      row[`prev_${f.key}`] = before ? f.read(before) : null;
     }
     return row;
   });
-
-  const counts = active === 'demand'
-    ? (['requests_submitted', 'genuine_requests', 'listings_published', 'inquiries'] as const).map((key, i) => ({ key, name: t(`analytics.metrics.${key}`), color: SERIES[i]! }))
-    : active === 'conversion'
-      ? (['deals', 'offices_verified', 'subscriptions_activated', 'trial_conversions'] as const).map((key, i) => ({ key, name: t(`analytics.metrics.${key}`), color: SERIES[i]! }))
-      : active === 'speed'
-        ? (['average_review_seconds', 'average_first_offer_seconds'] as const).map((key, i) => ({ key, name: t(`analytics.metrics.${key}`), color: SERIES[i]! }))
-        : active === 'payments'
-          ? (['payments_succeeded'] as const).map((key, i) => ({ key, name: t(`analytics.metrics.${key}`), color: SERIES[i]! }))
-          : active === 'investment'
-            ? (['investment_projects_published', 'investment_opportunities_published', 'investment_interests'] as const).map((key, i) => ({ key, name: t(`analytics.metrics.${key}`), color: SERIES[i]! }))
-            : [];
-  // Money is one chart per currency: amounts in different currencies never share an axis.
-  const money = active === 'money' ? moneyKeys.map((code) => ({ code, key: `m_${code}` }))
-    : active === 'payments' ? payKeys.map((code) => ({ code, key: `p_${code}` })) : [];
+  const complete = series.points.map((p) => isCompleteBucket(p, series.interval));
+  const summaries = fields.map((f) => ({ field: f, stats: summarize(series.points.map((p) => f.read(p.metrics)), complete) }));
 
   return (
-    <Panel title={t('analytics.trend')} description={t(`analytics.interval.${series.interval}`)}>
+    <Panel title={t('analytics.trend')}
+      description={active === 'speed' ? `${t(`analytics.interval.${series.interval}`)} · ${t('analytics.stats.hours')}` : t(`analytics.interval.${series.interval}`)}>
       <div className="mb-5">
         <Segmented
           label={t('analytics.trend')}
           value={active}
-          onChange={setGroup}
+          onChange={(next) => { setGroup(next); setFocus(null); }}
           options={groups.map((value) => ({ value, label: t(`analytics.trendGroups.${value}`) }))}
         />
       </div>
-      {!counts.length && !money.length && <ChartEmpty message={t('analytics.emptyChart')} />}
-      {counts.length > 0 && (
+      {!charts.length && <ChartEmpty message={t('analytics.emptyChart')} />}
+      <div className="space-y-6">
+        {charts.map((list) => (
+          <div key={list.map((f) => f.key).join()}>
+            {list.length === 1 && !series.previous_points && <p className="mb-2 text-[12.5px] font-medium text-ink-700">{list[0]!.name}</p>}
+            <TrendChart data={data} series={list} decimals={separate} height={charts.length > 1 ? 150 : 280}
+              previousName={series.previous_points ? t('analytics.previousPeriod') : undefined} />
+          </div>
+        ))}
+      </div>
+
+      {fields.length > 0 && (
         <>
-          {counts.length === 1 && <p className="mb-2 text-[12.5px] font-medium text-ink-700">{counts[0]!.name}</p>}
-          <TrendChart data={data} series={counts} decimals={active === 'speed'} height={money.length ? 150 : 280} />
+          {fields.length > 1 && (
+            <div className="mt-6 flex flex-wrap gap-1.5">
+              {[{ key: null, name: t('analytics.stats.all') }, ...fields].map((f) => {
+                const on = (focused?.key ?? null) === f.key;
+                return (
+                  <button key={f.key ?? 'all'} type="button" aria-pressed={on} onClick={() => setFocus(f.key)}
+                    className={cn('h-8 rounded-full border px-3 text-[12.5px] transition-colors',
+                      on ? 'border-ink-900 bg-ink-900 text-surface' : 'border-line-strong text-ink-600 hover:border-ink-300 hover:text-ink-950')}>
+                    {f.name}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full text-[13px]">
+              <thead className="text-xs text-ink-500">
+                <tr className="[&>th]:whitespace-nowrap [&>th]:pb-2 [&>th]:font-normal [&>th:not(:first-child)]:ps-4 [&>th:not(:first-child)]:text-end">
+                  <th scope="col" className="text-start">{t('analytics.columns.metric')}</th>
+                  {active !== 'speed' && <th scope="col">{t('analytics.stats.total')}</th>}
+                  <th scope="col">{t(`analytics.stats.average.${series.interval}`)}</th>
+                  <th scope="col" className="hidden sm:table-cell">{t('analytics.stats.median')}</th>
+                  <th scope="col">{t('analytics.stats.peak')}</th>
+                  <th scope="col" className="hidden sm:table-cell" title={t('analytics.stats.deviationHint')}>{t('analytics.stats.deviation')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {summaries.map(({ field, stats }) => (
+                  <tr key={field.key} className="num border-t border-line text-ink-700 [&>*]:py-2.5 [&>td]:whitespace-nowrap [&>td]:ps-4 [&>td]:text-end">
+                    <th scope="row" className="text-start font-normal text-ink-800">{field.name}</th>
+                    {active !== 'speed' && <td className="font-semibold text-ink-950">{stats ? oneDecimal(stats.total) : '—'}</td>}
+                    <td className={cn(active === 'speed' && 'font-semibold text-ink-950')}>{stats ? oneDecimal(stats.average) : '—'}</td>
+                    <td className="hidden sm:table-cell">{stats ? oneDecimal(stats.median) : '—'}</td>
+                    <td>
+                      {stats && stats.peak > 0
+                        ? <>{oneDecimal(stats.peak)}<span className="ms-1.5 text-xs text-ink-500">{fmtBucket(series.points[stats.peakIndex]!.start)}</span></>
+                        : '—'}
+                    </td>
+                    <td className="hidden sm:table-cell">{stats?.deviation != null ? <bdi dir="ltr">±{oneDecimal(stats.deviation)}</bdi> : '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {complete.includes(false) && <p className="mt-2 text-xs text-ink-500">{t('analytics.stats.partial')}</p>}
         </>
       )}
-      {money.map(({ code, key }) => (
-        <div key={code} className="mt-4 first:mt-0">
-          <p className="mb-2 text-[12.5px] font-medium text-ink-700">{code}</p>
-          <TrendChart data={data} series={[{ key, name: code, color: SERIES[0] }]} height={150} decimals />
-        </div>
-      ))}
+    </Panel>
+  );
+}
+
+/** The six figures to read first, each beside its shape over the period. */
+function Headline({ report, series, scale }: { report: MetricsReport; series: MetricsSeries | null; scale: number }) {
+  const { t } = useTranslation();
+  const prev = report.previous_metrics;
+  return (
+    <section aria-label={t('analytics.headline')}>
+      <Board className="grid-cols-2 md:grid-cols-3 2xl:grid-cols-6">
+        {HEADLINE.map((key) => (
+          <div key={key} className={cn('flex flex-col py-5', GUTTER, '2xl:px-6 2xl:first:ps-9 2xl:last:pe-9')}>
+            <p className="truncate text-[13px] text-ink-600">{t(`analytics.metrics.${key}`)}</p>
+            <div className="mt-3 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+              <span className={cn(FIGURE, 'text-[32px]')}><CountUp value={report.metrics[key]} /></span>
+              <Delta current={report.metrics[key]} previous={prev?.[key]} scale={scale} count />
+            </div>
+            {prev && <p className="num mt-2 text-xs text-ink-500">{t('analytics.previousValue', { n: fmtNumber(prev[key]) })}</p>}
+            {series && <div className="mt-auto pt-4"><Sparkline values={series.points.map((p) => p.metrics[key])} /></div>}
+          </div>
+        ))}
+      </Board>
+    </section>
+  );
+}
+
+const MOVEMENT = [
+  'requests_submitted', 'genuine_requests', 'listings_published', 'office_contact_clicks', 'inquiries', 'service_requests', 'deals',
+  'offices_verified', 'trials_started', 'subscriptions_activated', 'trial_conversions',
+  'payments_succeeded', 'investment_interests',
+] as const satisfies readonly (keyof PeriodMetrics)[];
+
+function Movement({ report, scale }: { report: MetricsReport; scale: number }) {
+  const { t } = useTranslation();
+  const prev = report.previous_metrics;
+  const rows = prev === null ? [] : MOVEMENT.flatMap((key) => {
+    const current = report.metrics[key];
+    const before = prev[key];
+    if (current === undefined || before === undefined || current + before === 0) return [];
+    const d = change(current, before, scale)!;
+    return [{
+      key, label: t(`analytics.metrics.${key}`), change: d, notable: isNotable(current, before, scale),
+      value: !Number.isFinite(d) ? t('analytics.newValue') : fmtDelta(d),
+      detail: `${t('analytics.currentPeriod')}: ${fmtNumber(current)} · ${t('analytics.previousPeriod')}: ${fmtNumber(before)}`,
+    }];
+  }).sort((a, b) => (a.change === b.change ? 0 : b.change - a.change));
+
+  return (
+    <Panel title={t('analytics.movement')} description={t('analytics.movementHint')}>
+      {rows.length === 0
+        ? <ChartEmpty message={prev ? t('analytics.emptyChart') : t('analytics.noPrevious')} />
+        : (
+          <>
+            <MovementChart rows={rows} legend={{ up: t('analytics.movementLegend.up'), down: t('analytics.movementLegend.down'), normal: t('analytics.movementLegend.normal') }} />
+            <p className="mt-4 text-xs leading-relaxed text-ink-500">{t('analytics.movementNote')}</p>
+          </>
+        )}
     </Panel>
   );
 }
@@ -357,44 +457,59 @@ function PeriodBar({ preset, onPreset, from, to, onFrom, onTo, issue, report }: 
               ? t('analytics.comparedWith', { from: fmtPeriodDate(report.previous_period.from), to: fmtPeriodDate(report.previous_period.to) })
               : t('analytics.noPrevious')}
           </span>
+          {periodScale(report.period, report.previous_period) !== 1 && <span>{t('analytics.scaled')}</span>}
         </p>
       ) : null}
     </div>
   );
 }
 
-function PeriodReport({ report, series, seriesPending, stale }: {
-  report: MetricsReport; series: MetricsSeries | null; seriesPending: boolean; stale: boolean;
+function PeriodReport({ report, series, seriesPending, seriesError, onRetrySeries, stale }: {
+  report: MetricsReport; series: MetricsSeries | null; seriesPending: boolean; seriesError: unknown; onRetrySeries: () => void; stale: boolean;
 }) {
   const { t } = useTranslation();
   const m = report.metrics;
   const prev = report.previous_metrics;
+  const scale = periodScale(report.period, report.previous_period);
+  const days = elapsedDays(report.period);
   const counts = (keys: readonly CountKey[]): LedgerRow[] =>
     keys.map((key) => ({ key, label: t(`analytics.metrics.${key}`), current: m[key], previous: prev?.[key] }));
 
   return (
     <div className={cn('transition-opacity', stale && 'opacity-60')}>
+      <Headline report={report} series={series} scale={scale} />
+
+      {/* Without a time series (the endpoint may not be published) the change chart takes the lead. */}
       <Board className="xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         {seriesPending
           ? <Panel title={t('analytics.trend')}><div aria-busy><Skeleton className="h-[320px] w-full" /></div></Panel>
-          : <TrendBlock series={series} />}
-        <Targets report={report} />
+          : seriesError ? <Panel title={t('analytics.trend')}><ErrorState error={seriesError} onRetry={onRetrySeries} /></Panel>
+          : series ? <TrendBlock series={series} />
+          : <Movement report={report} scale={scale} />}
+        <Targets report={report} days={days} />
       </Board>
 
+      {seriesPending || seriesError || series ? (
+        <Board className="xl:grid-cols-2">
+          <Movement report={report} scale={scale} />
+          <Rates metrics={m} previous={prev} />
+        </Board>
+      ) : (
+        <Board><Rates metrics={m} previous={prev} wide /></Board>
+      )}
+
       <Board className="xl:grid-cols-2">
-        <Ledger title={t('analytics.demand')}
+        <Ledger title={t('analytics.demand')} scale={scale} days={days}
           rows={counts(['requests_submitted', 'genuine_requests', 'listings_published', 'office_contact_clicks', 'inquiries', 'service_requests'])} />
-        <Ledger title={t('analytics.conversion')} rows={[
+        <Ledger title={t('analytics.conversion')} scale={scale} days={days} rows={[
           ...counts(['deals', 'offices_verified', 'trials_started', 'subscriptions_activated', 'trial_conversions']),
           ...moneyRows(t('analytics.metrics.commissions_collected'), m.commissions_collected, prev?.commissions_collected),
         ]} />
       </Board>
 
-      <Rates metrics={m} previous={prev} />
-
       <Board className="xl:grid-cols-2">
         {m.payments_succeeded !== undefined && (
-          <Ledger title={t('analytics.payments')} rows={[
+          <Ledger title={t('analytics.payments')} scale={scale} days={days} rows={[
             { key: 'succeeded', label: t('analytics.metrics.payments_succeeded'), current: m.payments_succeeded, previous: prev?.payments_succeeded },
             ...Object.entries(m.payments_by_purpose ?? {}).map(([purpose, n]) => ({
               key: purpose, label: t(`analytics.purposes.${purpose}`, { defaultValue: purpose }), current: n, previous: prev?.payments_by_purpose?.[purpose],
@@ -403,12 +518,12 @@ function PeriodReport({ report, series, seriesPending, stale }: {
           ]} />
         )}
         <div className={cn('divide-y divide-line', m.payments_succeeded === undefined && 'xl:col-span-2')}>
-          <Ledger title={t('analytics.speed')} rows={(['average_review_seconds', 'average_first_offer_seconds'] as const).map((key) => ({
-            key, label: t(`analytics.metrics.${key}`), current: m[key], previous: prev ? prev[key] : undefined,
+          <Ledger title={t('analytics.speed')} rows={AVERAGES.filter((key) => m[key] !== undefined).map((key) => ({
+            key, label: t(`analytics.metrics.${key}`), current: m[key] ?? null, previous: prev ? prev[key] : undefined,
             format: (v) => formatDuration(v, t), lowerIsBetter: true, bar: false,
           }))} />
           {m.investment_interests !== undefined && (
-            <Ledger title={t('analytics.investment')} rows={(['investment_projects_published', 'investment_opportunities_published', 'investment_interests'] as const).map((key) => ({
+            <Ledger title={t('analytics.investment')} scale={scale} days={days} rows={(['investment_projects_published', 'investment_opportunities_published', 'investment_interests'] as const).map((key) => ({
               key, label: t(`analytics.metrics.${key}`), current: m[key] ?? 0, previous: prev?.[key],
             }))} />
           )}
@@ -418,7 +533,20 @@ function PeriodReport({ report, series, seriesPending, stale }: {
   );
 }
 
-function Targets({ report }: { report: MetricsReport }) {
+/** When the target is met if the period's daily pace holds. Only for a period that runs up to now. */
+function TargetForecast({ report, days }: { report: MetricsReport; days: number }) {
+  const { t } = useTranslation();
+  const { achieved, target } = report.targets.genuine_requests;
+  if (achieved >= target || days < 1 || Date.parse(report.period.to) < Date.now() - DAY) return null;
+  const pace = report.metrics.genuine_requests / days;
+  const left = daysToTarget(achieved, target, pace);
+  const text = left === null ? t('analytics.etaNone')
+    : left > 5 * 365 ? t('analytics.etaFar', { pace: fmtNumber(Math.round(pace * 100) / 100) })
+    : t('analytics.eta', { pace: oneDecimal(pace), date: fmtDate(new Date(Date.now() + left * DAY).toISOString()) });
+  return <p className="mt-3 rounded-[10px] bg-paper px-3 py-2.5 text-[12.5px] leading-relaxed text-ink-700">{text}</p>;
+}
+
+function Targets({ report, days }: { report: MetricsReport; days: number }) {
   const { t } = useTranslation();
   return (
     <Panel title={t('analytics.targets')} description={t('analytics.targetsHint')}>
@@ -440,6 +568,7 @@ function Targets({ report }: { report: MetricsReport }) {
                 <span>{left === 0 ? t('analytics.reached') : t('analytics.remaining', { n: fmtNumber(left) })}</span>
                 <span>{t('analytics.ofTarget', { achieved: fmtNumber(achieved), target: fmtNumber(target) })}</span>
               </div>
+              {key === 'genuine_requests' && <TargetForecast report={report} days={days} />}
             </div>
           );
         })}
@@ -456,7 +585,7 @@ interface LedgerRow {
   previous?: number | null;
   format?: (value: number | null) => string;
   lowerIsBetter?: boolean;
-  /** Draw the size bar; off for rows whose unit differs from the rest. */
+  /** An event count: gets a size bar, a daily average and the chance check. Off for money and durations. */
   bar?: boolean;
 }
 
@@ -470,9 +599,10 @@ function moneyRows(label: string, value: MoneyByCurrency, previous?: MoneyByCurr
 }
 
 /** Period figures beside the previous period. The bar compares rows of one unit within the panel. */
-function Ledger({ title, rows }: { title: string; rows: LedgerRow[] }) {
+function Ledger({ title, rows, scale = 1, days = 0 }: { title: string; rows: LedgerRow[]; scale?: number; days?: number }) {
   const { t } = useTranslation();
   const max = Math.max(1, ...rows.filter((r) => r.bar !== false).map((r) => r.current ?? 0));
+  const perDay = days >= 1 && rows.some((r) => r.bar !== false);
   const show = (row: LedgerRow, v: number | null | undefined) => (v === undefined ? '—' : row.format ? row.format(v) : v === null ? '—' : fmtNumber(v));
   return (
     <Panel title={title}>
@@ -482,13 +612,14 @@ function Ledger({ title, rows }: { title: string; rows: LedgerRow[] }) {
             <th scope="col" className="text-start">{t('analytics.columns.metric')}</th>
             <th scope="col" className="ps-4 text-end">{t('analytics.currentPeriod')}</th>
             <th scope="col" className="hidden ps-4 text-end sm:table-cell">{t('analytics.previousPeriod')}</th>
+            {perDay && <th scope="col" className="hidden ps-4 text-end sm:table-cell">{t('analytics.columns.perDay')}</th>}
             <th scope="col" className="ps-4 text-end">{t('analytics.columns.change')}</th>
           </tr>
         </thead>
         <tbody>
           {rows.map((row) => (
             <tr key={row.key} className="border-t border-line [&>*]:py-3">
-              <th scope="row" className="w-1/2 text-start font-normal text-ink-800">
+              <th scope="row" className="w-2/5 text-start font-normal text-ink-800">
                 {row.label}
                 {row.bar !== false && (
                   <span aria-hidden className="grow-bar mt-2 block h-1 rounded-e-[4px] bg-ink-300" style={{ width: `${((row.current ?? 0) / max) * 100}%` }} />
@@ -496,7 +627,8 @@ function Ledger({ title, rows }: { title: string; rows: LedgerRow[] }) {
               </th>
               <td className="num whitespace-nowrap ps-4 text-end text-[15px] font-semibold text-ink-950">{show(row, row.current)}</td>
               <td className="num hidden whitespace-nowrap ps-4 text-end text-ink-500 sm:table-cell">{show(row, row.previous)}</td>
-              <td className="whitespace-nowrap ps-4 text-end">{row.current !== null && <Delta current={row.current} previous={row.previous} invert={row.lowerIsBetter} />}</td>
+              {perDay && <td className="num hidden whitespace-nowrap ps-4 text-end text-ink-500 sm:table-cell">{row.bar === false || row.current === null ? '' : fmtNumber(Math.round((row.current / days) * 100) / 100)}</td>}
+              <td className="whitespace-nowrap ps-4 text-end">{row.current !== null && <Delta current={row.current} previous={row.previous} invert={row.lowerIsBetter} scale={row.lowerIsBetter ? 1 : scale} count={row.bar !== false} />}</td>
             </tr>
           ))}
         </tbody>
@@ -507,50 +639,71 @@ function Ledger({ title, rows }: { title: string; rows: LedgerRow[] }) {
 
 const ratio = (part: number, whole: number) => (whole > 0 ? part / whole : null);
 
-function change(current: number, previous: number | null | undefined) {
-  if (previous === null || previous === undefined) return null;
-  if (previous === 0) return current === 0 ? 0 : Number.POSITIVE_INFINITY;
-  return (current - previous) / previous;
-}
-
-function Delta({ current, previous, invert }: { current: number; previous?: number | null; invert?: boolean }) {
+function Delta({ current, previous, invert, scale = 1, count = false }: {
+  current: number; previous?: number | null; invert?: boolean; scale?: number;
+  /** An event count: a change small enough to be chance is shown in grey. */
+  count?: boolean;
+}) {
   const { t } = useTranslation();
-  const d = change(current, previous);
+  const d = change(current, previous, scale);
   if (d === null) return previous === undefined ? null : <span className="text-[12px] text-ink-400">{t('analytics.noBaseline')}</span>;
-  if (!Number.isFinite(d)) return <span className="text-[12px] font-medium text-green-700">{t('analytics.newValue')}</span>;
+  const chance = count && !isNotable(current, previous ?? 0, scale);
+  if (!Number.isFinite(d)) return <span className={cn('text-[12px] font-medium', chance ? 'text-ink-500' : 'text-green-700')}>{t('analytics.newValue')}</span>;
   if (d === 0) return <span className="text-[12px] text-ink-400">{t('analytics.unchanged')}</span>;
   const improved = invert ? d < 0 : d > 0;
   return (
-    <span className={cn('num text-[12.5px] font-medium', improved ? 'text-green-700' : 'text-red-700')}>
+    <span title={chance ? t('analytics.normalVariation') : undefined}
+      className={cn('num text-[12.5px] font-medium', chance ? 'text-ink-500' : improved ? 'text-green-700' : 'text-red-700')}>
       {fmtDelta(d)}
       {invert && <span className="ms-1 font-normal text-ink-400">{d < 0 ? t('analytics.faster') : t('analytics.slower')}</span>}
     </span>
   );
 }
 
-function Rates({ metrics, previous }: { metrics: PeriodMetrics; previous: PeriodMetrics | null }) {
+function Rates({ metrics, previous, wide }: { metrics: PeriodMetrics; previous: PeriodMetrics | null; wide?: boolean }) {
   const { t } = useTranslation();
-  const rows = [
-    { key: 'acceptance' as const, current: ratio(metrics.genuine_requests, metrics.requests_submitted), before: previous ? ratio(previous.genuine_requests, previous.requests_submitted) : null },
-    { key: 'deal' as const, current: ratio(metrics.deals, metrics.inquiries), before: previous ? ratio(previous.deals, previous.inquiries) : null },
-    { key: 'trial' as const, current: ratio(metrics.trial_conversions, metrics.trials_started), before: previous ? ratio(previous.trial_conversions, previous.trials_started) : null },
-    { key: 'contact' as const, current: ratio(metrics.office_contact_clicks, metrics.listings_published), before: previous ? ratio(previous.office_contact_clicks, previous.listings_published) : null, raw: true },
-  ];
+  const rows = ([
+    { key: 'acceptance', part: 'genuine_requests', whole: 'requests_submitted' },
+    { key: 'deal', part: 'deals', whole: 'inquiries' },
+    { key: 'trial', part: 'trial_conversions', whole: 'trials_started' },
+    // Clicks per listing, not a share: no bar, and the change is relative.
+    { key: 'contact', part: 'office_contact_clicks', whole: 'listings_published', raw: true },
+  ] as const).map((row) => ({
+    ...row,
+    raw: 'raw' in row,
+    current: ratio(metrics[row.part], metrics[row.whole]),
+    before: previous ? ratio(previous[row.part], previous[row.whole]) : null,
+  }));
   return (
-    <Board className="sm:grid-cols-2 xl:grid-cols-4">
-      {rows.map((row) => (
-        <div key={row.key} className={cn('py-6', GUTTER)}>
-          <p className="text-[13.5px] font-medium text-ink-900">{t(`analytics.rateKeys.${row.key}`)}</p>
-          <div className="mt-4 flex items-baseline justify-between gap-3">
-            <span className={cn(FIGURE, 'text-[30px]')}>
-              {row.current === null ? '—' : row.raw ? fmtNumber(Math.round(row.current * 10) / 10) : fmtPercent(row.current)}
-            </span>
-            {row.current !== null && row.before !== null && <Delta current={row.current} previous={row.before} />}
+    <section className="flex flex-col">
+      <SectionHeader title={t('analytics.rates')} description={previous ? t('analytics.ratesHint') : undefined} />
+      <div className={cn('mt-2 grid flex-1 gap-px border-t border-line bg-line sm:grid-cols-2 [&>*]:bg-surface', wide && 'xl:grid-cols-4')}>
+        {rows.map((row) => (
+          <div key={row.key} className={cn('py-5', GUTTER)}>
+            <p className="text-[13.5px] font-medium text-ink-900">{t(`analytics.rateKeys.${row.key}`)}</p>
+            <div className="mt-4 flex items-baseline justify-between gap-3">
+              <span className={cn(FIGURE, 'text-[30px]')}>
+                {row.current === null ? '—' : row.raw ? oneDecimal(row.current) : fmtPercent(row.current)}
+              </span>
+              {row.current !== null && row.before !== null && (row.raw
+                ? <Delta current={row.current} previous={row.before} />
+                : <span className="num text-[12.5px] font-medium text-ink-600">{t('analytics.points', { n: fmtSigned((row.current - row.before) * 100) })}</span>)}
+            </div>
+            {!row.raw && (
+              <span aria-hidden className="mt-4 block h-1.5 overflow-hidden rounded-[4px] bg-ink-100">
+                <span className="grow-bar block h-full rounded-[4px] bg-ink-400" style={{ width: `${Math.min(1, row.current ?? 0) * 100}%` }} />
+              </span>
+            )}
+            <p className="num mt-3 text-[12.5px] text-ink-700">
+              {row.raw
+                ? `${fmtNumber(metrics[row.part])} / ${fmtNumber(metrics[row.whole])}`
+                : t('analytics.ofTarget', { achieved: fmtNumber(metrics[row.part]), target: fmtNumber(metrics[row.whole]) })}
+            </p>
+            <p className="mt-1 text-[12.5px] leading-relaxed text-ink-500">{t(`analytics.rateKeys.${row.key}Hint`)}</p>
           </div>
-          <p className="mt-3 text-[12.5px] leading-relaxed text-ink-500">{t(`analytics.rateKeys.${row.key}Hint`)}</p>
-        </div>
-      ))}
-    </Board>
+        ))}
+      </div>
+    </section>
   );
 }
 

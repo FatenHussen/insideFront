@@ -10,6 +10,9 @@ export const fmtPercent = (ratio: number, digits = 1) =>
   new Intl.NumberFormat(locale(), { style: 'percent', maximumFractionDigits: digits, minimumFractionDigits: 0 }).format(ratio);
 export const fmtDelta = (ratio: number) =>
   new Intl.NumberFormat(locale(), { style: 'percent', maximumFractionDigits: 1, signDisplay: 'exceptZero' }).format(ratio);
+/** A signed plain number, e.g. a difference in percentage points. */
+export const fmtSigned = (n: number) =>
+  new Intl.NumberFormat(locale(), { maximumFractionDigits: 1, signDisplay: 'exceptZero' }).format(n);
 export const fmtUsd = (n: number) =>
   '$' + new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(n);
 /** An amount in its own currency (USD, SYP…); falls back to "amount CODE" for unknown codes. */

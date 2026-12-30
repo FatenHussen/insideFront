@@ -134,6 +134,8 @@ export interface PeriodMetrics {
   subscriptions_activated: number;
   trial_conversions: number;
   average_review_seconds: number | null;
+  /** Office verification, from submission to decision. */
+  average_office_review_seconds?: number | null;
   average_first_offer_seconds: number | null;
   service_requests: number;
   payments_succeeded?: number;
